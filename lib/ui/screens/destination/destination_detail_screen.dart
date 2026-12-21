@@ -163,29 +163,35 @@ class DestinationDetailScreen extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildInfoCol(
-                          Icons.star_rounded,
-                          'Rating',
-                          '${destination.rating} (${destination.reviewCount})',
-                          Colors.amber,
+                        Expanded(
+                          child: _buildInfoCol(
+                            Icons.star_rounded,
+                            'Rating',
+                            '${destination.rating} (${destination.reviewCount})',
+                            Colors.amber,
+                          ),
                         ),
                         Container(height: 30, width: 1, color: AppColors.border),
-                        _buildInfoCol(
-                          Icons.wb_sunny_rounded,
-                          'Waktu Terbaik',
-                          destination.bestTimeToVisit.isNotEmpty
-                              ? destination.bestTimeToVisit
-                              : 'Sepanjang Tahun',
-                          AppColors.secondary,
+                        Expanded(
+                          child: _buildInfoCol(
+                            Icons.wb_sunny_rounded,
+                            'Waktu Terbaik',
+                            destination.bestTimeToVisit.isNotEmpty
+                                ? destination.bestTimeToVisit
+                                : 'Sepanjang Tahun',
+                            AppColors.secondary,
+                          ),
                         ),
                         Container(height: 30, width: 1, color: AppColors.border),
-                        _buildInfoCol(
-                          Icons.confirmation_number_rounded,
-                          'Tiket Masuk',
-                          destination.ticketPrice > 0
-                              ? CurrencyFormatter.formatRupiah(destination.ticketPrice)
-                              : 'Gratis',
-                          AppColors.primary,
+                        Expanded(
+                          child: _buildInfoCol(
+                            Icons.confirmation_number_rounded,
+                            'Tiket Masuk',
+                            destination.ticketPrice > 0
+                                ? CurrencyFormatter.formatRupiah(destination.ticketPrice)
+                                : 'Gratis',
+                            AppColors.primary,
+                          ),
                         ),
                       ],
                     ),
@@ -338,7 +344,7 @@ class DestinationDetailScreen extends StatelessWidget {
               color: AppColors.secondary.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.view_in_ar, color: AppColors.secondary, size: 28),
+            child: const Icon(Icons.map_rounded, color: AppColors.secondary, size: 28),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -346,7 +352,7 @@ class DestinationDetailScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'VR 360° Virtual Tour',
+                  'Peta Rute & Street View',
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -355,7 +361,7 @@ class DestinationDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Lihat lokasi dalam format 360 derajat imersif',
+                  'Lihat jarak perjalanan dan jelajahi lokasi via Google Maps',
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white70,
                     fontSize: 11,
@@ -364,6 +370,7 @@ class DestinationDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.secondary,
@@ -379,7 +386,7 @@ class DestinationDetailScreen extends StatelessWidget {
                 ),
               );
             },
-            child: const Text('Buka VR', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: const Text('Buka Peta', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -393,11 +400,15 @@ class DestinationDetailScreen extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           label,
+          textAlign: TextAlign.center,
           style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppColors.textTertiary),
         ),
         const SizedBox(height: 2),
         Text(
           value,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 11,
             fontWeight: FontWeight.bold,

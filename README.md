@@ -1,12 +1,12 @@
 # GoTrip — Reservasi Open Trip Wisata Lampung
 
-Aplikasi mobile Flutter untuk reservasi open trip wisata Lampung dengan **Firebase Spark (Auth & Cloud Firestore)**, **Midtrans Snap Sandbox** melalui **Vercel Hobby Serverless API (`api/`)**, **GoTrip AI Assistant**, dan **Pratinjau VR 360°**.
+Aplikasi mobile Flutter untuk reservasi open trip wisata Lampung dengan **Firebase Spark (Auth & Cloud Firestore)**, **Midtrans Snap Sandbox** & **Asisten GoTrip (Gemini Free Tier)** melalui **Vercel Hobby Serverless API (`api/`)**, serta **Eksplorasi Peta & Street View** via Google Maps.
 
 ---
 
 ## Arsitektur Gratis (Tanpa Blaze, Cloud Functions, maupun Firebase Storage)
 
-- **Frontend**: Flutter (Android, Web, Windows), Material 3, `google_fonts`, `qr_flutter`, `panorama_viewer`, `url_launcher`
+- **Frontend**: Flutter (Android, Web, Windows), Material 3, `google_fonts`, `qr_flutter`, `url_launcher`, `http` (tanpa panel `device_preview`)
 - **Firebase (Paket Spark)**:
   - **Firebase Auth** (Email/Password) untuk login, daftar, dan logout
   - **Cloud Firestore** (realtime stream) untuk `open_trips`, `bookings`, `users`, dan `counters`
@@ -14,6 +14,7 @@ Aplikasi mobile Flutter untuk reservasi open trip wisata Lampung dengan **Fireba
 - **Backend Serverless (Vercel Hobby — Node.js 20+)**:
   - `POST /api/create-transaction` ([api/create-transaction.js](api/create-transaction.js)): verifikasi Firebase ID token, baca harga dari Firestore, tahan slot secara atomik dalam Firestore Transaction, panggil Midtrans Snap Sandbox, kembalikan `redirectUrl`
   - `POST /api/notification` ([api/notification.js](api/notification.js)): verifikasi `SHA512(order_id + status_code + gross_amount + MIDTRANS_SIGNATURE_KEY)` dengan `crypto.timingSafeEqual`, validasi `gross_amount`, update status secara idempoten, lepaskan slot satu kali saat gagal/expire
+  - `POST /api/chat` ([api/chat.js](api/chat.js)): verifikasi Firebase ID token, ambil data ringkas `open_trips` publik dari Firestore tanpa PII, teruskan percakapan (riwayat terbaru + pesan user) ke Gemini Flash Free Tier (`GEMINI_MODEL`) menggunakan `GEMINI_API_KEY` di environment server
 
 ---
 
@@ -34,6 +35,8 @@ Seluruh key disimpan **hanya** di Environment Variables Vercel (atau environment
 | `MIDTRANS_SERVER_KEY` | Midtrans Dashboard (Sandbox) → Settings → Access Keys → Server Key |
 | `MIDTRANS_SIGNATURE_KEY` | Midtrans Dashboard (Sandbox) → Settings → Access Keys (jika tidak ada kolom terpisah, isi sama dengan Server Key) |
 | `FIREBASE_SERVICE_ACCOUNT` | Firebase Console (`gotrip-ffebf`) → Project Settings → Service Accounts → Generate new private key (salin isi JSON) |
+| `GEMINI_API_KEY` | Google AI Studio → API Keys (Free Tier) |
+| `GEMINI_MODEL` | Model Flash free tier Gemini, default `gemini-3.8-flash` |
 
 ---
 
@@ -64,6 +67,8 @@ Seluruh key disimpan **hanya** di Environment Variables Vercel (atau environment
    - `MIDTRANS_SERVER_KEY`
    - `MIDTRANS_SIGNATURE_KEY`
    - `FIREBASE_SERVICE_ACCOUNT` (tempel seluruh isi JSON service account)
+   - `GEMINI_API_KEY` (API key dari Google AI Studio)
+   - `GEMINI_MODEL` (isi `gemini-3.8-flash` atau model Flash free tier terbaru yang aktif)
 6. Klik **Deploy** dan catat domain hasil deploy, misalnya `https://gotrip-api.vercel.app`.
 7. Buka **Midtrans Dashboard (mode Sandbox)** → **Settings → Configuration → Payment Notification URL**, lalu isi:
    ```text

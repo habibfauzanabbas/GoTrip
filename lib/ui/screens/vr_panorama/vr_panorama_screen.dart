@@ -1,804 +1,304 @@
-// GoTrip - lib/ui/screens/vr_panorama/vr_panorama_screen.dart
-import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:panorama_viewer/panorama_viewer.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../data/models/destination_model.dart';
-import '../../../data/models/panorama_scene.dart';
-import '../../../data/datasources/panorama_scenes.dart';
-import '../../../data/datasources/surroundings_data.dart';
 
-class VRPanoramaScreen extends StatefulWidget {
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/constants/app_colors.dart';
+import '../../../data/datasources/surroundings_data.dart';
+import '../../../data/models/destination_model.dart';
+
+/// Layar eksplorasi lokasi wisata melalui Google Maps & Google Street View.
+/// Menampilkan jarak dari Bandar Lampung, estimasi perjalanan, serta
+/// pintasan gratis ke rute Google Maps dan tampilan Street View.
+class VRPanoramaScreen extends StatelessWidget {
   final DestinationModel destination;
 
   const VRPanoramaScreen({super.key, required this.destination});
 
-  @override
-  State<VRPanoramaScreen> createState() => _VRPanoramaScreenState();
-}
+  // Titik acuan pusat Kota Bandar Lampung (Tugu Adipura).
+  static const double _originLat = -5.4292;
+  static const double _originLng = 105.2611;
+  static const String _originLabel = 'Bandar Lampung';
 
-class _VRPanoramaScreenState extends State<VRPanoramaScreen>
-    with TickerProviderStateMixin {
-  late PanoramaController _panoramaController;
-  late List<PanoramaScene> _scenes;
-  int _currentSceneIndex = 0;
+  double _calculateStraightDistanceKm() {
+    const earthRadiusKm = 6371.0;
+    final dLat = _degToRad(destination.latitude - _originLat);
+    final dLon = _degToRad(destination.longitude - _originLng);
+    final lat1 = _degToRad(_originLat);
+    final lat2 = _degToRad(destination.latitude);
 
-  SensorControl _sensorControl = SensorControl.none;
-  bool _isLoading = true;
-  bool _isAutoRotating = false; // Street View default OFF
-  bool _showControls = true;
-  bool _isTransitioning = false;
-  bool _isEquirectangularValid = true;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1) *
+            math.cos(lat2) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
 
-  double _currentHeading = 0.0;
-  double _currentPitch = 0.0;
-  double _zoomLevel = 1.0;
+  double _degToRad(double deg) => deg * (math.pi / 180.0);
 
-  Timer? _hideControlsTimer;
-  late AnimationController _fadeController;
-  late Animation<double> _fadeAnimation;
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnimation;
-
-  PanoramaScene get _currentScene => _scenes[_currentSceneIndex];
-
-  @override
-  void initState() {
-    super.initState();
-    _panoramaController = PanoramaController();
-    _scenes = PanoramaScenesRepository.getScenesForDestination(
-      widget.destination.id,
-      category: widget.destination.category,
-      name: widget.destination.name,
-    );
-
-    // Initial heading from first scene
-    if (_scenes.isNotEmpty) {
-      _currentHeading = _scenes.first.initialHeading;
-      _currentPitch = _scenes.first.initialPitch;
+  String _formatDistance(double km) {
+    if (km < 1) {
+      return '${(km * 1000).round()} m';
     }
-
-    _setupAnimations();
-    _enterImmersiveMode();
-    _resetHideControlsTimer();
+    return '${km.toStringAsFixed(1)} km';
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _precacheNeighborScenes();
-    _checkCurrentSceneRatio();
-  }
-
-  void _setupAnimations() {
-    _fadeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 350),
-    );
-    _fadeAnimation = CurvedAnimation(
-      parent: _fadeController,
-      curve: Curves.easeInOut,
-    );
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 0.95, end: 1.12).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-  }
-
-  void _enterImmersiveMode() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-  }
-
-  void _exitImmersiveMode() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-    ]);
-  }
-
-  void _resetHideControlsTimer() {
-    _hideControlsTimer?.cancel();
-    if (!_showControls) {
-      setState(() => _showControls = true);
+  String _estimateTravelTime(double straightKm) {
+    // Faktor kelokan jalan darat di Lampung rata-rata ~1.35x jarak garis lurus.
+    final estimatedRouteKm = straightKm * 1.35;
+    final minutes = ((estimatedRouteKm / 45.0) * 60).round().clamp(15, 600);
+    if (minutes < 60) {
+      return '± $minutes menit';
     }
-    _hideControlsTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted && _showControls) {
-        setState(() => _showControls = false);
-      }
-    });
-  }
-
-  void _toggleControlsVisibility() {
-    setState(() {
-      _showControls = !_showControls;
-    });
-    if (_showControls) {
-      _resetHideControlsTimer();
-    } else {
-      _hideControlsTimer?.cancel();
+    final hours = minutes ~/ 60;
+    final remMinutes = minutes % 60;
+    if (remMinutes == 0) {
+      return '± $hours jam';
     }
+    return '± $hours jam $remMinutes mnt';
   }
 
-  void _precacheNeighborScenes() {
-    for (final link in _currentScene.links) {
-      final target = _scenes.firstWhere(
-        (s) => s.id == link.targetSceneId,
-        orElse: () => _currentScene,
+  Uri _buildDirectionsUri() {
+    return Uri.parse(
+      'https://www.google.com/maps/dir/?api=1'
+      '&origin=$_originLat,$_originLng'
+      '&destination=${destination.latitude},${destination.longitude}'
+      '&travelmode=driving',
+    );
+  }
+
+  Uri _buildStreetViewUri() {
+    return Uri.parse(
+      'https://www.google.com/maps/@?api=1'
+      '&map_action=pano'
+      '&viewpoint=${destination.latitude},${destination.longitude}',
+    );
+  }
+
+  Uri _buildMapLocationUri() {
+    return Uri.parse(
+      'https://www.google.com/maps/search/?api=1'
+      '&query=${destination.latitude},${destination.longitude}',
+    );
+  }
+
+  Future<void> _openExternalUrl(BuildContext context, Uri uri) async {
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
       );
-      if (target.assetPath != null) {
-        precacheImage(AssetImage(target.assetPath!), context);
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat membuka Google Maps di perangkat ini.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal membuka tautan Google Maps.'),
+          ),
+        );
       }
     }
-  }
-
-  void _toggleSensor() {
-    _resetHideControlsTimer();
-    setState(() {
-      _sensorControl = _sensorControl == SensorControl.none
-          ? SensorControl.orientation
-          : SensorControl.none;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _sensorControl == SensorControl.orientation
-              ? '🥽 Sensor Gyroscope aktif: Gerakkan ponselmu untuk melihat sekeliling'
-              : '👆 Mode sentuh aktif: Geser layar dengan jari untuk melihat sekeliling',
-          style: GoogleFonts.plusJakartaSans(fontSize: 12),
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: AppColors.primaryDark,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _toggleAutoRotate() {
-    _resetHideControlsTimer();
-    setState(() {
-      _isAutoRotating = !_isAutoRotating;
-    });
-  }
-
-  void _handleDoubleTap() {
-    _resetHideControlsTimer();
-    setState(() {
-      _zoomLevel = _zoomLevel > 1.2 ? 1.0 : 2.0;
-      _panoramaController.setZoom(_zoomLevel);
-    });
-  }
-
-  void _zoomIn() {
-    _resetHideControlsTimer();
-    setState(() {
-      _zoomLevel = (_zoomLevel + 0.5).clamp(1.0, 3.5);
-      _panoramaController.setZoom(_zoomLevel);
-    });
-  }
-
-  void _zoomOut() {
-    _resetHideControlsTimer();
-    setState(() {
-      _zoomLevel = (_zoomLevel - 0.5).clamp(1.0, 3.5);
-      _panoramaController.setZoom(_zoomLevel);
-    });
-  }
-
-  void _resetToNorth() {
-    _resetHideControlsTimer();
-    _panoramaController.setView(0.0, 0.0);
-    setState(() {
-      _currentHeading = 0.0;
-      _currentPitch = 0.0;
-    });
-  }
-
-  Future<void> _navigateToScene(String targetSceneId, [double? targetHeading]) async {
-    final targetIndex = _scenes.indexWhere((s) => s.id == targetSceneId);
-    if (targetIndex == -1 || targetIndex == _currentSceneIndex) return;
-
-    _resetHideControlsTimer();
-
-    // Transisi crossfade ~400ms sambil zoom-in searah panah
-    setState(() {
-      _isTransitioning = true;
-    });
-    await _fadeController.forward();
-
-    final nextHeading = targetHeading ?? _scenes[targetIndex].initialHeading;
-
-    setState(() {
-      _currentSceneIndex = targetIndex;
-      _currentHeading = nextHeading;
-      _currentPitch = _scenes[targetIndex].initialPitch;
-      _zoomLevel = 1.0;
-      _isEquirectangularValid = true;
-      _isLoading = true;
-    });
-
-    _panoramaController.setView(_currentPitch, _currentHeading);
-    _panoramaController.setZoom(1.0);
-    _precacheNeighborScenes();
-    _checkCurrentSceneRatio();
-
-    await _fadeController.reverse();
-    setState(() {
-      _isTransitioning = false;
-    });
-  }
-
-  void _checkCurrentSceneRatio() {
-    final path = _currentScene.assetPath;
-    if (path == null || path.isEmpty) return;
-    final stream = AssetImage(path).resolve(const ImageConfiguration());
-    late ImageStreamListener listener;
-    listener = ImageStreamListener(
-      (ImageInfo info, bool _) {
-        _validateEquirectangularRatio(info);
-        stream.removeListener(listener);
-      },
-      onError: (_, __) {
-        stream.removeListener(listener);
-      },
-    );
-    stream.addListener(listener);
-  }
-
-  void _validateEquirectangularRatio(ImageInfo info) {
-    final width = info.image.width;
-    final height = info.image.height;
-    final ratio = width / height;
-
-    // Rasio equirectangular standar adalah 2:1 (~1.85 s/d 2.15 toleransi)
-    final isValid = ratio >= 1.85 && ratio <= 2.15;
-    if (mounted && _isEquirectangularValid != isValid) {
-      setState(() {
-        _isEquirectangularValid = isValid;
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _showPinDetail(SurroundingsPin pin) {
-    _resetHideControlsTimer();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(16),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 20,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(pin.icon, color: AppColors.primary, size: 28),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          pin.category.toUpperCase(),
-                          style: GoogleFonts.plusJakartaSans(
-                            color: AppColors.secondaryDark,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        pin.title,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              pin.description,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                height: 1.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            if (pin.tip != null && pin.tip!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.amber.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.amber.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.lightbulb_rounded, size: 18, color: AppColors.amber),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        pin.tip!,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: const Color(0xFF92400E),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.near_me_rounded, size: 15, color: AppColors.textTertiary),
-                const SizedBox(width: 6),
-                Text(
-                  'Lokasi: ${pin.distance}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: AppColors.textTertiary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(
-                  'Tutup',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _hideControlsTimer?.cancel();
-    _fadeController.dispose();
-    _pulseController.dispose();
-    _exitImmersiveMode();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scene = _currentScene;
+    final straightKm = _calculateStraightDistanceKm();
+    final routeKm = straightKm * 1.35;
+    final surroundings = SurroundingsRepository.getSurroundings(
+      destination.id,
+      destination.category,
+      destination.name,
+    );
 
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _toggleControlsVisibility,
-        onDoubleTap: _handleDoubleTap,
-        child: Stack(
-          children: [
-            // Panorama 360° Viewer
-            if (_isEquirectangularValid)
-              PanoramaViewer(
-                key: ValueKey(scene.id), // Key HANYA berdasarkan scene id
-                panoramaController: _panoramaController,
-                animSpeed: _isAutoRotating ? 0.6 : 0.0,
-                sensorControl: _sensorControl,
-                zoom: _zoomLevel,
-                latitude: _currentPitch,
-                longitude: _currentHeading,
-                onViewChanged: (longitude, latitude, tilt) {
-                  _currentHeading = longitude;
-                  _currentPitch = latitude;
-                },
-                onImageLoad: () {
-                  if (mounted && _isLoading) {
-                    setState(() => _isLoading = false);
-                  }
-                },
-                hotspots: _buildAllHotspots(scene),
-                child: Image.asset(
-                  scene.assetPath!,
-                  fit: BoxFit.cover,
-                ),
-              )
-            else
-              _buildNonEquirectangularFallback(),
-
-            // Crossfade transition overlay (~400ms)
-            IgnorePointer(
-              ignoring: !_isTransitioning,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: Container(
-                  color: Colors.black,
-                ),
-              ),
-            ),
-
-            // Loading Indicator (only while decoding image)
-            if (_isLoading && _isEquirectangularValid) _buildLoadingOverlay(scene),
-
-            // Google Street View UI Controls Overlay (auto-hides after 3s)
-            AnimatedOpacity(
-              opacity: _showControls ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-              child: IgnorePointer(
-                ignoring: !_showControls,
-                child: Stack(
-                  children: [
-                    // Top Left Street View Info Card
-                    Positioned(
-                      top: MediaQuery.of(context).padding.top + 12,
-                      left: 16,
-                      right: 76,
-                      child: _buildTopStreetViewCard(scene),
-                    ),
-
-                    // Top Right Controls (Compass & Gyroscope)
-                    Positioned(
-                      top: MediaQuery.of(context).padding.top + 12,
-                      right: 16,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildCompassWidget(),
-                          const SizedBox(height: 10),
-                          _buildGyroControlButton(),
-                        ],
-                      ),
-                    ),
-
-                    // Right Side Zoom & Rotation Controls
-                    Positioned(
-                      right: 16,
-                      bottom: 120,
-                      child: _buildZoomAndRotateControls(),
-                    ),
-
-                    // Bottom Left Radar Minimap
-                    Positioned(
-                      left: 16,
-                      bottom: 110,
-                      child: _buildMinimapCard(),
-                    ),
-
-                    // Bottom Scenes Thumbnail Strip
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 16,
-                      child: _buildBottomThumbnailStrip(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.white,
+        foregroundColor: AppColors.textPrimary,
+        elevation: 0,
+        title: Text(
+          'Peta & Street View',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
       ),
-    );
-  }
-
-  // Hotspots: Floor Navigation Chevrons + Surroundings Info Pins
-  List<Hotspot> _buildAllHotspots(PanoramaScene scene) {
-    final hotspots = <Hotspot>[];
-
-    // 1. Navigation chevrons on floor
-    for (final link in scene.links) {
-      hotspots.add(
-        Hotspot(
-          longitude: link.heading,
-          latitude: link.pitch,
-          width: 140,
-          height: 85,
-          widget: _buildStreetViewFloorChevron(link),
-        ),
-      );
-    }
-
-    // 2. Info pins from SurroundingsRepository
-    for (final pin in scene.infoPins) {
-      hotspots.add(
-        Hotspot(
-          longitude: pin.longitude,
-          latitude: pin.latitude,
-          width: 140,
-          height: 48,
-          widget: _buildSurroundingsPinHotspot(pin),
-        ),
-      );
-    }
-
-    return hotspots;
-  }
-
-  // Google Street View navigation arrow lying on the ground (pitch -28 with rotateX)
-  Widget _buildStreetViewFloorChevron(SceneLink link) {
-    return GestureDetector(
-      onTap: () => _navigateToScene(link.targetSceneId, link.heading),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
-          // Destination label bubble
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white38, width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  link.label,
-                  style: GoogleFonts.plusJakartaSans(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '• ${link.distanceMeters}',
-                  style: GoogleFonts.plusJakartaSans(
-                    color: AppColors.secondaryLight,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          // Floor chevron lying flat on ground via 3D perspective rotation
-          ScaleTransition(
-            scale: _pulseAnimation,
-            child: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.002) // 3D Perspective
-                ..rotateX(1.15), // Laying flat on ground plane
-              child: Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      blurRadius: 18,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    width: 2.2,
-                  ),
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.keyboard_double_arrow_up_rounded,
-                    color: Colors.white,
-                    size: 38,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _buildHeroCard(),
+          const SizedBox(height: 16),
+          _buildDistanceCard(straightKm, routeKm),
+          const SizedBox(height: 16),
+          _buildActionsSection(context),
+          const SizedBox(height: 20),
+          _buildSurroundingsSection(surroundings),
         ],
       ),
     );
   }
 
-  // Hotspot for authentic surroundings data
-  Widget _buildSurroundingsPinHotspot(SurroundingsPin pin) {
-    return GestureDetector(
-      onTap: () => _showPinDetail(pin),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.8),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.secondary, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.secondary.withValues(alpha: 0.4),
-              blurRadius: 10,
-              spreadRadius: 1,
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(pin.icon, size: 14, color: AppColors.secondary),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                pin.title,
-                style: GoogleFonts.plusJakartaSans(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Top Left Google Street View Style Card
-  Widget _buildTopStreetViewCard(PanoramaScene scene) {
+  Widget _buildHeroCard() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white24, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.35),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
-              onPressed: () => Navigator.pop(context),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          SizedBox(
+            height: 190,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CachedNetworkImage(
+                  imageUrl: destination.imageUrl,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => Container(
+                    color: AppColors.border,
+                    child: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  errorWidget: (_, __, ___) => Container(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    padding: const EdgeInsets.all(16),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.map_rounded,
+                          size: 42,
+                          color: AppColors.primary,
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'Pratinjau foto lokasi belum tersedia',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 12,
+                  top: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.textPrimary.withValues(alpha: 0.8),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.streetview_rounded,
+                          size: 14,
+                          color: AppColors.white,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          destination.category,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
+                Text(
+                  destination.name,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
                 Row(
                   children: [
-                    // Badge 360° (menggantikan VR 360° LIVE)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        '360°',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        destination.location,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (scene.isPlaceholder) ...[
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.my_location_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
                       const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.amber.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'Foto contoh',
-                          style: TextStyle(
-                            color: Colors.black87,
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          'Koordinat: ${destination.latitude.toStringAsFixed(4)}, '
+                          '${destination.longitude.toStringAsFixed(4)}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  widget.destination.name,
-                  style: GoogleFonts.plusJakartaSans(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  scene.title,
-                  style: GoogleFonts.plusJakartaSans(
-                    color: Colors.white70,
-                    fontSize: 11,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -808,516 +308,295 @@ class _VRPanoramaScreenState extends State<VRPanoramaScreen>
     );
   }
 
-  // Compass widget rotating with view heading (tap resets to North)
-  Widget _buildCompassWidget() {
-    return GestureDetector(
-      onTap: _resetToNorth,
-      child: Tooltip(
-        message: 'Ketuk untuk hadap Utara',
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.75),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
-                blurRadius: 8,
+  Widget _buildDistanceCard(double straightKm, double routeKm) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.route_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Jarak Perjalanan dari $_originLabel',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Estimasi awal sebelum membuka navigasi Google Maps',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          child: Transform.rotate(
-            angle: -_currentHeading * (math.pi / 180),
-            child: Stack(
-              alignment: Alignment.center,
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _buildMetricPill(
+                icon: Icons.straighten_rounded,
+                label: 'Jarak Lurus',
+                value: _formatDistance(straightKm),
+              ),
+              _buildMetricPill(
+                icon: Icons.directions_car_rounded,
+                label: 'Perkiraan Rute',
+                value: _formatDistance(routeKm),
+              ),
+              _buildMetricPill(
+                icon: Icons.schedule_rounded,
+                label: 'Estimasi Tempuh',
+                value: _estimateTravelTime(straightKm),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricPill({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.navigation_rounded,
-                  color: Colors.white,
-                  size: 22,
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-                Positioned(
-                  top: 4,
-                  child: Text(
-                    'U',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: AppColors.coral,
-                      fontSize: 8,
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  // Gyroscope toggle control
-  Widget _buildGyroControlButton() {
-    return GestureDetector(
-      onTap: _toggleSensor,
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: _sensorControl == SensorControl.orientation
-              ? AppColors.secondary
-              : Colors.black.withValues(alpha: 0.75),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: _sensorControl == SensorControl.orientation
-                ? AppColors.secondary
-                : Colors.white24,
-            width: 1,
+  Widget _buildActionsSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ElevatedButton.icon(
+          onPressed: () => _openExternalUrl(context, _buildDirectionsUri()),
+          icon: const Icon(Icons.directions_rounded),
+          label: const Text('Lihat Rute & Jarak di Google Maps'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
         ),
-        child: Icon(
-          _sensorControl == SensorControl.orientation
-              ? Icons.screen_rotation_rounded
-              : Icons.touch_app_rounded,
-          color: Colors.white,
-          size: 20,
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => _openExternalUrl(context, _buildStreetViewUri()),
+          icon: const Icon(Icons.streetview_rounded),
+          label: const Text('Buka Google Street View'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primary),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
         ),
-      ),
+        const SizedBox(height: 10),
+        TextButton.icon(
+          onPressed: () => _openExternalUrl(context, _buildMapLocationUri()),
+          icon: const Icon(Icons.pin_drop_outlined, size: 18),
+          label: const Text('Lihat Titik Lokasi di Peta'),
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.textSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          ),
+        ),
+      ],
     );
   }
 
-  // Zoom and rotation floating buttons on right side
-  Widget _buildZoomAndRotateControls() {
+  Widget _buildSurroundingsSection(DestinationSurroundings surroundings) {
     return Container(
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white24),
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconButton(
-            icon: const Icon(Icons.add, color: Colors.white, size: 20),
-            tooltip: 'Perbesar',
-            onPressed: _zoomIn,
-          ),
-          const Divider(height: 1, color: Colors.white24),
-          IconButton(
-            icon: const Icon(Icons.remove, color: Colors.white, size: 20),
-            tooltip: 'Perkecil',
-            onPressed: _zoomOut,
-          ),
-          const Divider(height: 1, color: Colors.white24),
-          IconButton(
-            icon: Icon(
-              _isAutoRotating ? Icons.pause_circle_rounded : Icons.play_circle_rounded,
-              color: Colors.white,
-              size: 20,
+          Text(
+            'Info Sekitar Lokasi',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
             ),
-            tooltip: _isAutoRotating ? 'Jeda Putar Otomatis' : 'Putar Otomatis',
-            onPressed: _toggleAutoRotate,
           ),
+          const SizedBox(height: 6),
+          Text(
+            surroundings.overview,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          if (surroundings.spots.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ...surroundings.spots.map(_buildSpotTile),
+          ],
         ],
       ),
     );
   }
 
-  // Radar Minimap card at bottom left
-  Widget _buildMinimapCard() {
+  Widget _buildSpotTile(SurroundingsSpot spot) {
     return Container(
-      width: 110,
-      height: 110,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white24, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 10,
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.explore_outlined,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  spot.title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: CustomPaint(
-          painter: _MinimapPainter(
-            scenes: _scenes,
-            currentIndex: _currentSceneIndex,
-            currentHeading: _currentHeading,
+          const SizedBox(height: 4),
+          Text(
+            '${spot.subtitle} • ${spot.altitudeOrDepth} • ${spot.weather}',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: AppColors.primary,
+            ),
           ),
-          child: GestureDetector(
-            onTapUp: (details) {
-              _handleMinimapTap(details.localPosition, 110, 110);
-            },
+          const SizedBox(height: 6),
+          Text(
+            spot.description,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              height: 1.45,
+              color: AppColors.textSecondary,
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  void _handleMinimapTap(Offset localPos, double width, double height) {
-    if (_scenes.isEmpty) return;
-    final center = Offset(width / 2, height / 2);
-
-    for (int i = 0; i < _scenes.length; i++) {
-      if (i == _currentSceneIndex) continue;
-      final angle = (i * (2 * math.pi / _scenes.length)) - math.pi / 2;
-      final dotPos = Offset(
-        center.dx + 34 * math.cos(angle),
-        center.dy + 34 * math.sin(angle),
-      );
-      if ((localPos - dotPos).distance <= 20) {
-        _navigateToScene(_scenes[i].id);
-        break;
-      }
-    }
-  }
-
-  // Bottom thumbnail strip
-  Widget _buildBottomThumbnailStrip() {
-    return Container(
-      height: 82,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: _scenes.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (context, idx) {
-          final isSelected = idx == _currentSceneIndex;
-          final scene = _scenes[idx];
-
-          return GestureDetector(
-            onTap: () {
-              if (idx != _currentSceneIndex) {
-                _navigateToScene(scene.id);
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              width: 110,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected ? AppColors.secondary : Colors.white24,
-                  width: isSelected ? 2.0 : 1.0,
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: AppColors.secondary.withValues(alpha: 0.4),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      scene.assetPath!,
-                      fit: BoxFit.cover,
-                    ),
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.8),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 6,
-                      left: 6,
-                      right: 6,
-                      child: Text(
-                        scene.title,
-                        style: GoogleFonts.plusJakartaSans(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (isSelected)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            color: AppColors.secondary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.check,
-                            color: Colors.white,
-                            size: 10,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  // Loading state (shown only until image texture is decoded)
-  Widget _buildLoadingOverlay(PanoramaScene scene) {
-    return Container(
-      color: Colors.black,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ScaleTransition(
-              scale: _pulseAnimation,
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.vrpano_rounded,
-                  size: 54,
-                  color: AppColors.secondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                color: AppColors.secondary,
-                strokeWidth: 2.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Menyiapkan Panorama 360°...',
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              scene.title,
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white70,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Fallback if image aspect ratio is not 2:1
-  Widget _buildNonEquirectangularFallback() {
-    return Container(
-      color: const Color(0xFF0F172A),
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.amber.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.warning_amber_rounded,
-                size: 48,
-                color: AppColors.amber,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Panorama belum tersedia',
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+          if (spot.pins.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              'Foto yang tersedia belum memiliki rasio 360° equirectangular (2:1). '
-              'Silakan pilih scene 360° lainnya yang telah terkalibrasi.',
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white70,
-                fontSize: 13,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Buka Scene Standar 360°'),
-              onPressed: () {
-                setState(() {
-                  _isEquirectangularValid = true;
-                  _currentSceneIndex = 0;
-                  _isLoading = true;
-                });
-              },
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: spot.pins
+                  .map(
+                    (pin) => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        '${pin.title} (${pin.distance})',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
             ),
           ],
-        ),
+        ],
       ),
     );
-  }
-}
-
-/// CustomPainter untuk Minimap Radar dengan Kerucut Arah Pandang (Field of View)
-class _MinimapPainter extends CustomPainter {
-  final List<PanoramaScene> scenes;
-  final int currentIndex;
-  final double currentHeading;
-
-  _MinimapPainter({
-    required this.scenes,
-    required this.currentIndex,
-    required this.currentHeading,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 8;
-
-    // Background radar circles
-    final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.1)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-
-    canvas.drawCircle(center, radius, gridPaint);
-    canvas.drawCircle(center, radius * 0.6, gridPaint);
-
-    // Crosshairs
-    canvas.drawLine(
-      Offset(center.dx, 8),
-      Offset(center.dx, size.height - 8),
-      gridPaint,
-    );
-    canvas.drawLine(
-      Offset(8, center.dy),
-      Offset(size.width - 8, center.dy),
-      gridPaint,
-    );
-
-    if (scenes.isEmpty) return;
-
-    // Posisi scene saat ini (di center atau offset)
-    final currentPos = center;
-
-    // Kerucut arah pandang (Field of view cone ~60°)
-    final headingRad = (currentHeading - 90) * (math.pi / 180);
-    const fovAngle = 60 * (math.pi / 180);
-    final coneRadius = radius * 0.95;
-
-    final conePath = Path()
-      ..moveTo(currentPos.dx, currentPos.dy)
-      ..arcTo(
-        Rect.fromCircle(center: currentPos, radius: coneRadius),
-        headingRad - fovAngle / 2,
-        fovAngle,
-        false,
-      )
-      ..close();
-
-    final conePaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          AppColors.secondary.withValues(alpha: 0.45),
-          AppColors.secondary.withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromCircle(center: currentPos, radius: coneRadius))
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(conePath, conePaint);
-
-    // Gambar titik-titik scene lainnya di minimap
-    for (int i = 0; i < scenes.length; i++) {
-      if (i == currentIndex) continue;
-
-      final angle = (i * (2 * math.pi / scenes.length)) - math.pi / 2;
-      final dotPos = Offset(
-        center.dx + 34 * math.cos(angle),
-        center.dy + 34 * math.sin(angle),
-      );
-
-      // Garis hubung ke scene lain
-      final linePaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.2)
-        ..strokeWidth = 1.0;
-      canvas.drawLine(currentPos, dotPos, linePaint);
-
-      // Titik scene lain
-      final dotPaint = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(dotPos, 4.0, dotPaint);
-
-      final dotBorder = Paint()
-        ..color = Colors.black54
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5;
-      canvas.drawCircle(dotPos, 4.0, dotBorder);
-    }
-
-    // Titik scene saat ini (Cyan glowing dot)
-    final currentOuterPaint = Paint()
-      ..color = AppColors.secondary.withValues(alpha: 0.35)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(currentPos, 9.0, currentOuterPaint);
-
-    final currentDotPaint = Paint()
-      ..color = AppColors.secondary
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(currentPos, 5.0, currentDotPaint);
-
-    final currentCenterDot = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(currentPos, 2.0, currentCenterDot);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MinimapPainter oldDelegate) {
-    return oldDelegate.currentIndex != currentIndex ||
-        oldDelegate.currentHeading != currentHeading;
   }
 }

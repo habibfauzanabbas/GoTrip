@@ -392,30 +392,38 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildMetricItem(
-            Icons.calendar_today_rounded,
-            'Tanggal',
-            DateFormatter.formatShort(trip.date),
+          Expanded(
+            child: _buildMetricItem(
+              Icons.calendar_today_rounded,
+              'Tanggal',
+              DateFormatter.formatShort(trip.date),
+            ),
           ),
           _buildDivider(),
-          _buildMetricItem(
-            Icons.schedule_rounded,
-            'Durasi',
-            trip.duration,
+          Expanded(
+            child: _buildMetricItem(
+              Icons.schedule_rounded,
+              'Durasi',
+              trip.duration,
+            ),
           ),
           _buildDivider(),
-          _buildMetricItem(
-            Icons.groups_rounded,
-            'Slot Sisa',
-            '${trip.availableSlots} Orang',
-            valueColor: trip.availableSlots <= 3 ? AppColors.accentRed : AppColors.primary,
+          Expanded(
+            child: _buildMetricItem(
+              Icons.groups_rounded,
+              'Slot Sisa',
+              '${trip.availableSlots} Orang',
+              valueColor: trip.availableSlots <= 3 ? AppColors.accentRed : AppColors.primary,
+            ),
           ),
           _buildDivider(),
-          _buildMetricItem(
-            Icons.star_rounded,
-            'Rating',
-            '${trip.rating} (${trip.reviewCount})',
-            valueColor: Colors.amber.shade800,
+          Expanded(
+            child: _buildMetricItem(
+              Icons.star_rounded,
+              'Rating',
+              '${trip.rating} (${trip.reviewCount})',
+              valueColor: Colors.amber.shade800,
+            ),
           ),
         ],
       ),
@@ -433,11 +441,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         const SizedBox(height: 4),
         Text(
           label,
+          textAlign: TextAlign.center,
           style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppColors.textTertiary),
         ),
         const SizedBox(height: 2),
         Text(
           value,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 11,
             fontWeight: FontWeight.bold,
@@ -474,7 +486,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
               color: AppColors.secondary.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.view_in_ar, color: AppColors.secondary, size: 28),
+            child: const Icon(Icons.map_rounded, color: AppColors.secondary, size: 28),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -482,7 +494,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Pratinjau Virtual Reality 360°',
+                  'Peta Rute & Street View',
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -491,7 +503,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Rasakan sensasi lokasi wisata ini secara 360° interaktif!',
+                  'Lihat jarak perjalanan dan jelajahi lokasi via Google Maps!',
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white70,
                     fontSize: 11,
@@ -515,15 +527,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                     name: trip.destinationName,
                     description: trip.description,
                     location: trip.destinationName,
-                    latitude: 0.0,
-                    longitude: 0.0,
+                    latitude: -5.4292,
+                    longitude: 105.2611,
                     category: trip.category,
                     images: [trip.imageUrl],
                     facilities: trip.facilities,
                     rating: trip.rating,
                     reviewCount: trip.reviewCount,
                     hasVR: true,
-                    vrUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e',
+                    vrUrl: '',
                     createdAt: DateTime.now(),
                   );
 
@@ -534,7 +546,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 ),
               );
             },
-            child: const Text('Buka VR', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: const Text('Buka Peta', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -664,11 +676,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   children: [
                     const Icon(Icons.verified, color: AppColors.primary, size: 14),
                     const SizedBox(width: 4),
-                    Text(
-                      'Verified Organizer • Rating: ${trip.organizerRating}',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
+                    Expanded(
+                      child: Text(
+                        'Verified Organizer • Rating: ${trip.organizerRating}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ],

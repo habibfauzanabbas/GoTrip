@@ -124,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 80),
+                const SizedBox(height: 96),
               ],
             ),
           ),
@@ -141,42 +141,50 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.primaryLight.withValues(alpha: 0.2),
-                child: Text(
-                  userName.isNotEmpty ? userName[0].toUpperCase() : 'G',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+          Expanded(
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: AppColors.primaryLight.withValues(alpha: 0.2),
+                  child: Text(
+                    userName.isNotEmpty ? userName[0].toUpperCase() : 'G',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Halo, $userName 👋',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Halo, $userName 👋',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'Siap liburan kemana hari ini?',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  Text(
-                    'Siap liburan kemana hari ini?',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
           IconButton(
             onPressed: () {
@@ -277,52 +285,65 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildCategoryList() {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: _categories.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final cat = _categories[index];
-          final isSelected = _selectedCategory == cat['name'];
-          return ChoiceChip(
-            label: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  cat['icon'] as IconData,
-                  size: 16,
-                  color: isSelected ? AppColors.white : AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  cat['name'] as String,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? AppColors.white : AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            selected: isSelected,
-            onSelected: (val) {
-              setState(() {
-                _selectedCategory = cat['name'] as String;
-              });
-            },
-            selectedColor: AppColors.primary,
-            backgroundColor: AppColors.white,
-            side: BorderSide(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          for (int index = 0; index < _categories.length; index++) ...[
+            if (index > 0) const SizedBox(width: 8),
+            _buildCategoryPill(_categories[index]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryPill(Map<String, dynamic> cat) {
+    final name = cat['name'] as String;
+    final isSelected = _selectedCategory == name;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          setState(() {
+            _selectedCategory = name;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary : AppColors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
               color: isSelected ? AppColors.primary : AppColors.border,
             ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-          );
-        },
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                cat['icon'] as IconData,
+                size: 16,
+                color: isSelected ? AppColors.white : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                name,
+                maxLines: 1,
+                softWrap: false,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? AppColors.white : AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -383,18 +404,22 @@ class _HomeScreenState extends State<HomeScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(
-                                Icons.view_in_ar_rounded,
+                                Icons.map_rounded,
                                 size: 14,
                                 color: AppColors.secondary,
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                'FITUR SPESIAL VR 360°',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.secondary,
-                                  letterSpacing: 0.5,
+                              Flexible(
+                                child: Text(
+                                  'GOOGLE MAPS & STREET VIEW',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.secondary,
+                                    letterSpacing: 0.5,
+                                  ),
                                 ),
                               ),
                             ],
@@ -411,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Lihat pemandangan panorama 360° interaktif sebelum kamu pesan trip!',
+                          'Cek jarak perjalanan & jelajahi lokasi via Google Maps sebelum pesan trip!',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             color: Colors.white70,
@@ -460,28 +485,35 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          if (onSeeAll != null)
+          if (onSeeAll != null) ...[
+            const SizedBox(width: 8),
             TextButton(
               onPressed: onSeeAll,
               child: Text(
@@ -493,27 +525,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildHorizontalTripList(List<OpenTripModel> trips) {
-    return SizedBox(
-      height: 260,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: trips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 16),
-        itemBuilder: (context, index) {
-          final trip = trips[index];
-          return OpenTripCard(
-            trip: trip,
-            isCompact: true,
-            onTap: () => _navigateToDetail(trip),
-          );
-        },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (int index = 0; index < trips.length; index++) ...[
+            if (index > 0) const SizedBox(width: 16),
+            OpenTripCard(
+              trip: trips[index],
+              isCompact: true,
+              onTap: () => _navigateToDetail(trips[index]),
+            ),
+          ],
+        ],
       ),
     );
   }
