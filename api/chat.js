@@ -57,6 +57,7 @@ module.exports = async function handler(req, res) {
   const history = sanitizeHistory(body.history);
 
   // Ambil hanya data publik open_trips dari Firestore (tanpa data pribadi user)
+  let trips = [];
   let tripsContext = 'Data open trip Firestore saat ini belum tersedia.';
   try {
     const db = getDb();
@@ -65,7 +66,7 @@ module.exports = async function handler(req, res) {
       .where('status', '==', 'active')
       .get();
 
-    const trips = snapshot.docs.map((doc) => {
+    trips = snapshot.docs.map((doc) => {
       const data = doc.data() || {};
       return {
         id: data.id || doc.id,
@@ -84,6 +85,8 @@ module.exports = async function handler(req, res) {
         facilities: data.facilities,
       };
     });
+    trips.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    console.log(`[api/chat] Loaded ${trips.length} active open_trips from Firestore.`);
     tripsContext = buildPublicTripsContext(trips);
   } catch (err) {
     console.error('Failed to read open_trips for chat context:', err.message);
@@ -148,6 +151,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       reply: replyText,
       model,
+      tripsCount: trips.length,
     });
   } catch (err) {
     if (err?.name === 'AbortError') {

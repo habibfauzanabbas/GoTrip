@@ -1287,6 +1287,20 @@ async function main() {
       `Slot dipertahankan untuk ${preservedSlotCount} trip yang sudah punya booking.`
   );
 
+  // Verifikasi pembacaan kembali trip_006 (Gunung Pesagi) dari Firestore
+  const verifyPesagi = await db.collection('open_trips').doc('trip_006').get();
+  if (verifyPesagi.exists) {
+    const pData = verifyPesagi.data() || {};
+    const dateStr =
+      typeof pData.date?.toDate === 'function'
+        ? pData.date.toDate().toISOString().slice(0, 10)
+        : String(pData.date || '');
+    console.log(
+      `[VERIFY] open_trips/trip_006: ${pData.destinationName}, status=${pData.status}, ` +
+        `date=${dateStr}, availableSlots=${pData.availableSlots}`
+    );
+  }
+
   // 3. Seed reviews (timpa berdasar ID, tidak dobel)
   const reviewBatch = db.batch();
   for (const rev of reviews) {

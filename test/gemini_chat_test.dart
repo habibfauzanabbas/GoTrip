@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotrip/data/models/chat_models.dart';
 import 'package:gotrip/services/ai_service.dart';
 import 'package:gotrip/services/app_service.dart';
+import 'package:gotrip/ui/screens/assistant/assistant_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -185,5 +188,51 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'AssistantScreen merender jawaban bot Markdown tanpa menampilkan simbol mentah ** atau *',
+      (tester) async {
+        final mockClient = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'reply':
+                  'Berikut detail **Open Trip Gunung Pesagi**:\n* Jadwal: 28 Feb 2027\n* Harga: **Rp650.000/orang**',
+              'model': 'gemini-3.8-flash',
+              'tripsCount': 14,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final aiService = AIService(
+          appService,
+          client: mockClient,
+          idTokenProvider: () async => 'firebase-id-token-123',
+          apiBaseUrl: 'https://gotrip-api.example.com',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(home: AssistantScreen(aiServiceOverride: aiService)),
+        );
+        await tester.pump();
+
+        // Pastikan bubble awal memakai MarkdownBody tanpa literal '**'
+        expect(find.byType(MarkdownBody), findsWidgets);
+        expect(find.textContaining('**'), findsNothing);
+
+        await tester.enterText(
+          find.byType(TextField),
+          'Info trip Gunung Pesagi',
+        );
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('Open Trip Gunung Pesagi', findRichText: true), findsOneWidget);
+        expect(find.textContaining('**'), findsNothing);
+      },
+    );
   });
 }

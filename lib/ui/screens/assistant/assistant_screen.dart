@@ -1,7 +1,9 @@
 // GoTrip - lib/ui/screens/assistant/assistant_screen.dart
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/chat_models.dart';
@@ -15,7 +17,9 @@ import '../vr_panorama/vr_panorama_screen.dart';
 import '../checkout/checkout_screen.dart';
 
 class AssistantScreen extends StatefulWidget {
-  const AssistantScreen({super.key});
+  final AIService? aiServiceOverride;
+
+  const AssistantScreen({super.key, this.aiServiceOverride});
 
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
@@ -42,7 +46,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   @override
   void initState() {
     super.initState();
-    _aiService = AIService(_appService);
+    _aiService = widget.aiServiceOverride ?? AIService(_appService);
 
     // Initial Welcome Message
     _messages.add(
@@ -482,16 +486,87 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     ),
                     const SizedBox(height: 6),
                   ],
-                  Text(
-                    msg.message,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: isUser
-                          ? Colors.white
-                          : (isError ? AppColors.error : AppColors.textPrimary),
+                  if (!isUser && !isError)
+                    MarkdownBody(
+                      data: msg.message,
+                      selectable: false,
+                      onTapLink: (text, href, title) {
+                        if (href != null && href.startsWith('https://')) {
+                          launchUrl(
+                            Uri.parse(href),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                      styleSheet: MarkdownStyleSheet(
+                        p: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.textPrimary,
+                        ),
+                        strong: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          height: 1.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                        em: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          height: 1.5,
+                          fontStyle: FontStyle.italic,
+                          color: AppColors.textPrimary,
+                        ),
+                        listBullet: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          height: 1.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                        h1: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                        h2: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                        h3: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                        code: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: AppColors.primaryDark,
+                          backgroundColor: AppColors.background,
+                        ),
+                        blockquoteDecoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(8),
+                          border: const Border(
+                            left: BorderSide(
+                              color: AppColors.primary,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      msg.message,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: isUser
+                            ? Colors.white
+                            : (isError
+                                ? AppColors.error
+                                : AppColors.textPrimary),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

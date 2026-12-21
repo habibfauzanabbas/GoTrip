@@ -35,30 +35,32 @@ test('sanitizeHistory keeps only the latest messages and normalizes roles', () =
   assert.equal(result[result.length - 1].parts[0].text, 'pesan-11');
 });
 
-test('buildPublicTripsContext includes trip facts and excludes private data', () => {
+test('buildPublicTripsContext includes trip facts including Gunung Pesagi 2027 and excludes private data', () => {
   const context = buildPublicTripsContext([
     {
-      id: 'trip_008',
-      destinationName: 'Pulau Pahawang',
-      category: 'pantai',
-      date: new Date('2026-10-20T00:00:00Z'),
-      endDate: new Date('2026-10-21T00:00:00Z'),
-      duration: '2 Hari 1 Malam',
-      price: 350000,
-      capacity: 20,
-      bookedSlots: 12,
-      availableSlots: 8,
-      meetingPoint: 'Pelabuhan Ketapang',
+      id: 'trip_006',
+      destinationName: 'Gunung Pesagi',
+      category: 'gunung',
+      date: new Date('2027-02-28T00:00:00Z'),
+      endDate: new Date('2027-03-02T00:00:00Z'),
+      duration: '3 Hari 2 Malam',
+      price: 650000,
+      capacity: 12,
+      bookedSlots: 5,
+      availableSlots: 7,
+      meetingPoint: 'Terminal Rajabasa, Bandar Lampung',
       organizerName: 'Lampung Adventure',
-      rating: 4.8,
-      facilities: ['Kapal PP', 'Snorkeling'],
+      rating: 4.9,
+      facilities: ['Transportasi PP', 'Porter'],
       userEmail: 'should-not-appear@example.com',
     },
   ]);
 
-  assert.match(context, /Pulau Pahawang/);
-  assert.match(context, /350\.000/);
-  assert.match(context, /tersedia 8 dari 20 slot/);
+  assert.match(context, /trip_006/);
+  assert.match(context, /Gunung Pesagi/);
+  assert.match(context, /2027-02-28/);
+  assert.match(context, /650\.000/);
+  assert.match(context, /tersedia 7 dari 12 slot/);
   assert.doesNotMatch(context, /should-not-appear/);
 
   const instruction = buildSystemInstruction(context);
