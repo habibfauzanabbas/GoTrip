@@ -31,12 +31,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final String _sessionId = 'session_demo';
 
   final List<String> _quickSuggestions = [
-    '🏔️ 7 Wisata Gunung',
-    '🏖️ 7 Wisata Pantai',
-    '🥽 Trip dengan VR 360°',
-    '💰 Trip Hemat (<300rb)',
-    '📅 Jadwal Terdekat',
-    '🎟️ Cek Booking Saya',
+    '🏔️ Info Open Trip Gunung',
+    '🏖️ Harga Trip Pahawang',
+    '📅 Jadwal & Kuota Terdekat',
+    '🎒 Tips Packing Mendaki',
+    '🌤️ Waktu Terbaik Wisata Lampung',
+    '❓ Bagaimana cara booking?',
   ];
 
   @override
@@ -44,24 +44,24 @@ class _AssistantScreenState extends State<AssistantScreen> {
     super.initState();
     _aiService = AIService(_appService);
 
-    // Initial Welcome Message with Quick Actions
+    // Initial Welcome Message
     _messages.add(
       ChatMessage(
         messageId: 'welcome_1',
         sessionId: _sessionId,
         sender: 'assistant',
         message:
-            'Halo traveler! 👋 Saya **GoTrip AI Assistant** 🤖\n\n'
-            'Saya siap membantumu menemukan Open Trip terbaik di Lampung (7 Wisata Gunung & 7 Wisata Pantai), '
-            'mengecek sisa slot, estimasi harga, booking langsung, hingga mencoba pratinjau **VR 360°**!\n\n'
-            'Ada destinasi yang ingin kamu tanyakan?',
+            'Halo! 👋 Saya **Asisten GoTrip** 🤖\n\n'
+            'Saya siap menjawab pertanyaan umum apa saja (tips perjalanan, pengetahuan umum, dll.) '
+            'serta membantu info **Open Trip GoTrip** (harga, jadwal, kuota, dan cara booking) sesuai data terbaru.\n\n'
+            'Ada yang bisa saya bantu hari ini?',
         createdAt: DateTime.now(),
         metadata: {
           'actions': [
-            'Daftar Semua Trip 🗺️',
-            'Trip Gunung 🏔️',
-            'Trip Pantai 🏖️',
-            'Jelajah VR 360° 🥽',
+            'Daftar Open Trip GoTrip',
+            'Trip Gunung di Lampung',
+            'Trip Pantai di Lampung',
+            'Cara Booking & Bayar',
           ],
         },
       ),
@@ -89,9 +89,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   void _sendMessage(String text) async {
     final cleanText = text.trim();
-    if (cleanText.isEmpty) return;
+    if (cleanText.isEmpty || _isTyping) return;
 
     _textController.clear();
+    final historySnapshot = List<ChatMessage>.from(_messages);
 
     final userMsg = ChatMessage(
       messageId: 'msg_${DateTime.now().millisecondsSinceEpoch}',
@@ -108,7 +109,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _scrollToBottom();
 
     try {
-      final aiResponse = await _aiService.processMessage(cleanText, _sessionId);
+      final aiResponse = await _aiService.processMessage(
+        cleanText,
+        _sessionId,
+        history: historySnapshot,
+      );
       if (mounted) {
         setState(() {
           _isTyping = false;
@@ -118,6 +123,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final friendlyMsg = e.toString().replaceFirst('Exception: ', '');
         setState(() {
           _isTyping = false;
           _messages.add(
@@ -125,8 +131,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
               messageId: 'err_${DateTime.now().millisecondsSinceEpoch}',
               sessionId: _sessionId,
               sender: 'assistant',
-              message: 'Maaf, terjadi kesalahan saat memproses permintaanmu. Coba tanyakan lagi ya! 😊',
+              message: friendlyMsg,
               createdAt: DateTime.now(),
+              metadata: const {'isError': true},
             ),
           );
         });
@@ -208,37 +215,45 @@ class _AssistantScreenState extends State<AssistantScreen> {
               child: const Text('🤖', style: TextStyle(fontSize: 20)),
             ),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'GoTrip AI Assistant',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Asisten GoTrip',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
-                ),
-                Row(
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: AppColors.accentGreen,
-                        shape: BoxShape.circle,
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: AppColors.accentGreen,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Online • Smart Lampung Travel Bot',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        color: AppColors.accentGreen,
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          'Online • Gemini AI Assistant',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            color: AppColors.accentGreen,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -256,14 +271,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     sessionId: _sessionId,
                     sender: 'assistant',
                     message:
-                        'Percakapan telah direset. Mau cari rekomendasi liburan atau open trip kemana kita kali ini? ✈️',
+                        'Percakapan telah direset. Silakan ajukan pertanyaan soal Open Trip GoTrip atau pertanyaan umum apa saja! ✈️',
                     createdAt: DateTime.now(),
                     metadata: {
                       'actions': [
-                        'Daftar Semua Trip 🗺️',
-                        'Trip Gunung 🏔️',
-                        'Trip Pantai 🏖️',
-                        'Jelajah VR 360° 🥽',
+                        'Daftar Open Trip GoTrip',
+                        'Trip Gunung di Lampung',
+                        'Trip Pantai di Lampung',
+                        'Cara Booking & Bayar',
                       ],
                     },
                   ),
@@ -321,19 +336,28 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
 
-          // Typing Indicator
+          // Typing / Loading Indicator
           if (_isTyping)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               child: Row(
                 children: [
-                  const Text('🤖 ', style: TextStyle(fontSize: 16)),
-                  Text(
-                    'GoTrip AI sedang memproses...',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
-                      color: AppColors.textTertiary,
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Asisten GoTrip sedang memproses jawaban...',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -363,10 +387,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 Expanded(
                   child: TextField(
                     controller: _textController,
+                    enabled: !_isTyping,
                     textInputAction: TextInputAction.send,
                     onSubmitted: _sendMessage,
                     decoration: InputDecoration(
-                      hintText: 'Tanyakan trip (GN Pesawaran, Pahawang, dsb)...',
+                      hintText: 'Tanya soal Open Trip atau pertanyaan umum...',
                       hintStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
                         color: AppColors.textTertiary,
@@ -383,11 +408,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 ),
                 const SizedBox(width: 8),
                 CircleAvatar(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: _isTyping ? AppColors.textTertiary : AppColors.primary,
                   radius: 22,
                   child: IconButton(
                     icon: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                    onPressed: () => _sendMessage(_textController.text),
+                    onPressed: _isTyping ? null : () => _sendMessage(_textController.text),
                   ),
                 ),
               ],
@@ -400,6 +425,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   Widget _buildChatBubble(ChatMessage msg, bool isUser) {
     final metadata = msg.metadata;
+    final isError = metadata?['isError'] == true;
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -415,7 +441,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: isUser ? AppColors.primary : AppColors.white,
+                color: isUser
+                    ? AppColors.primary
+                    : (isError ? AppColors.error.withValues(alpha: 0.08) : AppColors.white),
+                border: isError
+                    ? Border.all(color: AppColors.error.withValues(alpha: 0.4))
+                    : null,
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -433,12 +464,32 @@ class _AssistantScreenState extends State<AssistantScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (isError) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded, size: 15, color: AppColors.error),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Gagal Memproses Pesan',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                   Text(
                     msg.message,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 13,
                       height: 1.5,
-                      color: isUser ? Colors.white : AppColors.textPrimary,
+                      color: isUser
+                          ? Colors.white
+                          : (isError ? AppColors.error : AppColors.textPrimary),
                     ),
                   ),
                 ],
@@ -825,7 +876,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
-                        'VR 360° LIVE',
+                        'GOOGLE MAPS & STREET VIEW',
                         style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                       ),
                     ),
