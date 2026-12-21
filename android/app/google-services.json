@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "373394098334",
+    "project_id": "gotrip-ffebf",
+    "storage_bucket": "gotrip-ffebf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:373394098334:android:95528baac5039301e6938f",
+        "android_client_info": {
+          "package_name": "com.gotrip.gotrip"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzr5D_rEDVy3mhcszeSLplhfOTws63od4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
