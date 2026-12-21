@@ -1,0 +1,16 @@
+{
+  "name": "gotrip-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serverless API for GoTrip Midtrans Snap Sandbox & Firestore",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test api/test/*.test.js",
+    "seed": "node scripts/seed_firestore.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

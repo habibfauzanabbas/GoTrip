@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userExists() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return userExists() && userData().role == 'ADMIN';
+    }
+
+    function isOrganizer() {
+      return userExists() && userData().role == 'ORGANIZER';
+    }
+
+    // Profil pengguna: pemilik atau Admin bisa baca.
+    // Pemilik bisa membuat profil awal (role wajib USER) dan mengedit nama/telepon,
+    // tanpa bisa menaikkan role atau organizerId sendiri.
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'USER'
+        && (!('organizerId' in request.resource.data) || request.resource.data.organizerId == null);
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.get('organizerId', null) == resource.data.get('organizerId', null);
+      allow delete: if false;
+    }
+
+    // Open trips: read-only untuk client. Harga & kuota hanya diubah server (Admin SDK).
+    match /open_trips/{tripId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Bookings: pemilik hanya bisa baca booking miliknya,
+    // Organizer bisa baca booking trip miliknya, Admin bisa monitoring semua transaksi.
+    // Client tidak boleh membuat atau mengubah booking/harga/status pembayaran.
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
+        (isOrganizer() &&
+          userData().get('organizerId', '') != '' &&
+          resource.data.organizerId == userData().organizerId)
+      );
+      allow write: if false;
+    }
+
+    // Counter ID booking: khusus server (Admin SDK)
+    match /counters/{docId} {
+      allow read, write: if false;
+    }
+  }
+}
