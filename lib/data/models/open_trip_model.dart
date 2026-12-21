@@ -1,4 +1,5 @@
 // GoTrip - lib/data/models/open_trip_model.dart
+import '../../core/utils/date_parser.dart';
 
 class ItineraryItem {
   final String time;
@@ -72,29 +73,23 @@ class OpenTripModel {
       destinationName: json['destinationName'] as String? ?? '',
       organizerId: json['organizerId'] as String? ?? '',
       organizerName: json['organizerName'] as String? ?? '',
-      date: json['date'] != null
-          ? DateTime.parse(json['date'] as String)
-          : DateTime.now(),
-      endDate: json['endDate'] != null
-          ? DateTime.parse(json['endDate'] as String)
-          : DateTime.now(),
+      date: parseFirestoreDate(json['date']) ?? DateTime.now(),
+      endDate: parseFirestoreDate(json['endDate']) ?? DateTime.now(),
       duration: json['duration'] as String? ?? '',
-      price: json['price'] as int? ?? 0,
-      capacity: json['capacity'] as int? ?? 0,
-      bookedSlots: json['bookedSlots'] as int? ?? 0,
-      availableSlots: json['availableSlots'] as int? ?? 0,
+      price: (json['price'] as num?)?.toInt() ?? 0,
+      capacity: (json['capacity'] as num?)?.toInt() ?? 0,
+      bookedSlots: (json['bookedSlots'] as num?)?.toInt() ?? 0,
+      availableSlots: (json['availableSlots'] as num?)?.toInt() ?? 0,
       meetingPoint: json['meetingPoint'] as String? ?? '',
       facilities: List<String>.from(json['facilities'] ?? []),
       itinerary: _parseItinerary(json['itinerary']),
       imageUrl: json['imageUrl'] as String? ?? '',
       status: json['status'] as String? ?? 'active',
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      reviewCount: json['reviewCount'] as int? ?? 0,
+      reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
       category: json['category'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
+      createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 

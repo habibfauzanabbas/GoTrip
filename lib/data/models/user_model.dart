@@ -1,4 +1,5 @@
 // GoTrip - lib/data/models/user_model.dart
+import '../../core/utils/date_parser.dart';
 
 class UserModel {
   final String id;
@@ -7,6 +8,7 @@ class UserModel {
   final String phone;
   final String? photoUrl;
   final String role;
+  final String? organizerId;
   final DateTime createdAt;
 
   const UserModel({
@@ -16,6 +18,7 @@ class UserModel {
     required this.phone,
     this.photoUrl,
     required this.role,
+    this.organizerId,
     required this.createdAt,
   });
 
@@ -26,10 +29,9 @@ class UserModel {
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
       photoUrl: json['photoUrl'] as String?,
-      role: json['role'] as String? ?? 'USER',
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
+      role: (json['role'] as String? ?? 'USER').toUpperCase(),
+      organizerId: json['organizerId'] as String?,
+      createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 
@@ -41,6 +43,7 @@ class UserModel {
       'phone': phone,
       'photoUrl': photoUrl,
       'role': role,
+      if (organizerId != null) 'organizerId': organizerId,
       'createdAt': createdAt.toIso8601String(),
     };
   }

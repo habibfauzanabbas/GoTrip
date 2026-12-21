@@ -23,12 +23,18 @@ class AppConstants {
   // Booking Status
   static const String bookingConfirmed = 'CONFIRMED';
   static const String bookingPending = 'PENDING';
+  static const String bookingPendingPayment = 'PENDING_PAYMENT';
   static const String bookingCancelled = 'CANCELLED';
   static const String bookingCompleted = 'COMPLETED';
 
   // Payment Status
   static const String paymentPaid = 'PAID';
+  static const String paymentPending = 'PENDING';
   static const String paymentUnpaid = 'UNPAID';
+  static const String paymentExpired = 'EXPIRED';
+  static const String paymentCancelled = 'CANCELLED';
+  static const String paymentFailed = 'FAILED';
+  static const String paymentRefundRequested = 'REFUND_REQUESTED';
   static const String paymentRefunded = 'REFUNDED';
 
   // Trip Status

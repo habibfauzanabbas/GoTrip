@@ -1,4 +1,6 @@
 // GoTrip - lib/data/models/booking_model.dart
+import '../../core/constants/app_constants.dart';
+import '../../core/utils/date_parser.dart';
 
 class ParticipantData {
   final String name;
@@ -33,6 +35,8 @@ class BookingModel {
   final String destinationId;
   final String tripName;
   final String destinationName;
+  final String organizerId;
+  final String organizerName;
   final DateTime tripDate;
   final String duration;
   final String meetingPoint;
@@ -41,10 +45,18 @@ class BookingModel {
   final int pricePerPerson;
   final int totalPrice;
   final String paymentMethod;
+  final String? paymentType;
   final String paymentStatus;
   final String bookingStatus;
+  final String? midtransTransactionStatus;
+  final String? transactionId;
+  final String? redirectUrl;
+  final String? snapToken;
+  final bool slotReleased;
   final String qrCode;
   final String imageUrl;
+  final DateTime? expiresAt;
+  final DateTime? paidAt;
   final DateTime createdAt;
 
   const BookingModel({
@@ -54,6 +66,8 @@ class BookingModel {
     required this.destinationId,
     required this.tripName,
     required this.destinationName,
+    this.organizerId = '',
+    this.organizerName = '',
     required this.tripDate,
     required this.duration,
     required this.meetingPoint,
@@ -62,12 +76,42 @@ class BookingModel {
     required this.pricePerPerson,
     required this.totalPrice,
     required this.paymentMethod,
+    this.paymentType,
     required this.paymentStatus,
     required this.bookingStatus,
+    this.midtransTransactionStatus,
+    this.transactionId,
+    this.redirectUrl,
+    this.snapToken,
+    this.slotReleased = false,
     required this.qrCode,
     required this.imageUrl,
+    this.expiresAt,
+    this.paidAt,
     required this.createdAt,
   });
+
+  bool get isPaid => paymentStatus.toUpperCase() == AppConstants.paymentPaid;
+
+  bool get isPendingPayment =>
+      paymentStatus.toUpperCase() == AppConstants.paymentPending;
+
+  bool get isExpiredByTime =>
+      expiresAt != null && DateTime.now().isAfter(expiresAt!);
+
+  bool get canContinuePayment =>
+      isPendingPayment &&
+      !isExpiredByTime &&
+      redirectUrl != null &&
+      redirectUrl!.startsWith('https://');
+
+  String get displayPaymentLabel {
+    if (paymentType != null && paymentType!.isNotEmpty) {
+      return paymentType!.replaceAll('_', ' ').toUpperCase();
+    }
+    if (paymentMethod.isNotEmpty) return paymentMethod;
+    return 'MIDTRANS SNAP';
+  }
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
     return BookingModel(
@@ -77,26 +121,32 @@ class BookingModel {
       destinationId: json['destinationId'] as String? ?? '',
       tripName: json['tripName'] as String? ?? '',
       destinationName: json['destinationName'] as String? ?? '',
-      tripDate: json['tripDate'] != null
-          ? DateTime.parse(json['tripDate'] as String)
-          : DateTime.now(),
+      organizerId: json['organizerId'] as String? ?? '',
+      organizerName: json['organizerName'] as String? ?? '',
+      tripDate: parseFirestoreDate(json['tripDate']) ?? DateTime.now(),
       duration: json['duration'] as String? ?? '',
       meetingPoint: json['meetingPoint'] as String? ?? '',
-      participants: json['participants'] as int? ?? 0,
+      participants: (json['participants'] as num?)?.toInt() ?? 0,
       participantData: (json['participantData'] as List?)
-              ?.map((e) => ParticipantData.fromJson(e as Map<String, dynamic>))
+              ?.map((e) => ParticipantData.fromJson(Map<String, dynamic>.from(e as Map)))
               .toList() ??
           [],
-      pricePerPerson: json['pricePerPerson'] as int? ?? 0,
-      totalPrice: json['totalPrice'] as int? ?? 0,
-      paymentMethod: json['paymentMethod'] as String? ?? '',
-      paymentStatus: json['paymentStatus'] as String? ?? 'UNPAID',
-      bookingStatus: json['bookingStatus'] as String? ?? 'PENDING',
-      qrCode: json['qrCode'] as String? ?? '',
+      pricePerPerson: (json['pricePerPerson'] as num?)?.toInt() ?? 0,
+      totalPrice: (json['totalPrice'] as num?)?.toInt() ?? 0,
+      paymentMethod: json['paymentMethod'] as String? ?? 'MIDTRANS_SNAP',
+      paymentType: json['paymentType'] as String?,
+      paymentStatus: (json['paymentStatus'] as String? ?? AppConstants.paymentPending).toUpperCase(),
+      bookingStatus: (json['bookingStatus'] as String? ?? AppConstants.bookingPendingPayment).toUpperCase(),
+      midtransTransactionStatus: json['midtransTransactionStatus'] as String?,
+      transactionId: json['transactionId'] as String?,
+      redirectUrl: json['redirectUrl'] as String?,
+      snapToken: json['snapToken'] as String?,
+      slotReleased: json['slotReleased'] as bool? ?? false,
+      qrCode: json['qrCode'] as String? ?? (json['id'] as String? ?? ''),
       imageUrl: json['imageUrl'] as String? ?? '',
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
+      expiresAt: parseFirestoreDate(json['expiresAt']),
+      paidAt: parseFirestoreDate(json['paidAt']),
+      createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 
@@ -108,6 +158,8 @@ class BookingModel {
       'destinationId': destinationId,
       'tripName': tripName,
       'destinationName': destinationName,
+      'organizerId': organizerId,
+      'organizerName': organizerName,
       'tripDate': tripDate.toIso8601String(),
       'duration': duration,
       'meetingPoint': meetingPoint,
@@ -116,10 +168,18 @@ class BookingModel {
       'pricePerPerson': pricePerPerson,
       'totalPrice': totalPrice,
       'paymentMethod': paymentMethod,
+      'paymentType': paymentType,
       'paymentStatus': paymentStatus,
       'bookingStatus': bookingStatus,
+      'midtransTransactionStatus': midtransTransactionStatus,
+      'transactionId': transactionId,
+      'redirectUrl': redirectUrl,
+      'snapToken': snapToken,
+      'slotReleased': slotReleased,
       'qrCode': qrCode,
       'imageUrl': imageUrl,
+      if (expiresAt != null) 'expiresAt': expiresAt!.toIso8601String(),
+      if (paidAt != null) 'paidAt': paidAt!.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -131,6 +191,8 @@ class BookingModel {
     String? destinationId,
     String? tripName,
     String? destinationName,
+    String? organizerId,
+    String? organizerName,
     DateTime? tripDate,
     String? duration,
     String? meetingPoint,
@@ -139,10 +201,18 @@ class BookingModel {
     int? pricePerPerson,
     int? totalPrice,
     String? paymentMethod,
+    String? paymentType,
     String? paymentStatus,
     String? bookingStatus,
+    String? midtransTransactionStatus,
+    String? transactionId,
+    String? redirectUrl,
+    String? snapToken,
+    bool? slotReleased,
     String? qrCode,
     String? imageUrl,
+    DateTime? expiresAt,
+    DateTime? paidAt,
     DateTime? createdAt,
   }) {
     return BookingModel(
@@ -152,6 +222,8 @@ class BookingModel {
       destinationId: destinationId ?? this.destinationId,
       tripName: tripName ?? this.tripName,
       destinationName: destinationName ?? this.destinationName,
+      organizerId: organizerId ?? this.organizerId,
+      organizerName: organizerName ?? this.organizerName,
       tripDate: tripDate ?? this.tripDate,
       duration: duration ?? this.duration,
       meetingPoint: meetingPoint ?? this.meetingPoint,
@@ -160,10 +232,19 @@ class BookingModel {
       pricePerPerson: pricePerPerson ?? this.pricePerPerson,
       totalPrice: totalPrice ?? this.totalPrice,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentType: paymentType ?? this.paymentType,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       bookingStatus: bookingStatus ?? this.bookingStatus,
+      midtransTransactionStatus:
+          midtransTransactionStatus ?? this.midtransTransactionStatus,
+      transactionId: transactionId ?? this.transactionId,
+      redirectUrl: redirectUrl ?? this.redirectUrl,
+      snapToken: snapToken ?? this.snapToken,
+      slotReleased: slotReleased ?? this.slotReleased,
       qrCode: qrCode ?? this.qrCode,
       imageUrl: imageUrl ?? this.imageUrl,
+      expiresAt: expiresAt ?? this.expiresAt,
+      paidAt: paidAt ?? this.paidAt,
       createdAt: createdAt ?? this.createdAt,
     );
   }

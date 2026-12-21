@@ -1,15 +1,21 @@
 // GoTrip - lib/services/app_service.dart
-// Central service managing data access with offline/demo mode support.
+// Central service managing Firebase Auth, Firestore realtime streams,
+// and offline fallback data for AI Assistant / VR / destinations.
 
-import '../data/models/destination_model.dart';
-import '../data/models/open_trip_model.dart';
-import '../data/models/booking_model.dart';
-import '../data/models/review_model.dart';
-import '../data/models/user_model.dart';
-import '../data/models/chat_models.dart';
-import '../data/datasources/seed_data.dart';
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../core/constants/app_constants.dart';
+import '../data/datasources/seed_data.dart';
+import '../data/models/booking_model.dart';
+import '../data/models/chat_models.dart';
+import '../data/models/destination_model.dart';
+import '../data/models/open_trip_model.dart';
+import '../data/models/review_model.dart';
+import '../data/models/user_model.dart';
 
 class AppService {
   static final AppService _instance = AppService._internal();
@@ -18,7 +24,7 @@ class AppService {
 
   final _uuid = const Uuid();
 
-  // In-memory data store (presentation/offline mode)
+  // Local cache (keeps sync helpers for AI Assistant, Destinations, Reviews, VR)
   List<DestinationModel> _destinations = [];
   List<OpenTripModel> _openTrips = [];
   List<BookingModel> _bookings = [];
@@ -29,6 +35,11 @@ class AppService {
   final Set<String> _favoriteIds = {};
 
   bool _initialized = false;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tripsSub;
+
+  bool get _isFirebaseReady => Firebase.apps.isNotEmpty;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   // =====================================================
   // INITIALIZATION
@@ -39,51 +50,172 @@ class AppService {
     _openTrips = List.from(SeedData.openTrips);
     _reviews = List.from(SeedData.reviews);
     _bookings = [];
-    _currentUser = SeedData.demoUser;
+
+    if (_isFirebaseReady) {
+      await _syncCurrentUserFromFirebase();
+      _listenOpenTripsCache();
+    }
+
     _initialized = true;
   }
 
+  void _listenOpenTripsCache() {
+    _tripsSub?.cancel();
+    _tripsSub = _db
+        .collection(AppConstants.openTripsCollection)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        if (snapshot.docs.isEmpty) return;
+        _openTrips = snapshot.docs.map((doc) {
+          final data = Map<String, dynamic>.from(doc.data());
+          data['id'] = data['id'] ?? doc.id;
+          return OpenTripModel.fromJson(data);
+        }).toList();
+      },
+      onError: (e) {
+        debugPrint('Firestore open_trips listener error: $e');
+      },
+    );
+  }
+
+  Future<void> _syncCurrentUserFromFirebase() async {
+    final fbUser = _auth.currentUser;
+    if (fbUser == null) {
+      _currentUser = null;
+      return;
+    }
+    _currentUser = await _loadOrCreateUserProfile(fbUser);
+  }
+
+  Future<UserModel> _loadOrCreateUserProfile(User fbUser, {String? fallbackName}) async {
+    final docRef = _db.collection(AppConstants.usersCollection).doc(fbUser.uid);
+    final snap = await docRef.get();
+
+    if (snap.exists && snap.data() != null) {
+      final data = Map<String, dynamic>.from(snap.data()!);
+      data['id'] = fbUser.uid;
+      return UserModel.fromJson(data);
+    }
+
+    final displayName = (fallbackName != null && fallbackName.trim().isNotEmpty)
+        ? fallbackName.trim()
+        : (fbUser.displayName?.trim().isNotEmpty == true
+            ? fbUser.displayName!.trim()
+            : (fbUser.email?.split('@').first ?? 'Traveler'));
+
+    final newProfile = UserModel(
+      id: fbUser.uid,
+      name: displayName,
+      email: fbUser.email ?? '',
+      phone: fbUser.phoneNumber ?? '',
+      role: AppConstants.roleUser,
+      createdAt: DateTime.now(),
+    );
+
+    await docRef.set({
+      'id': fbUser.uid,
+      'name': newProfile.name,
+      'email': newProfile.email,
+      'phone': newProfile.phone,
+      'role': AppConstants.roleUser,
+      'organizerId': null,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    return newProfile;
+  }
+
+  String _mapAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email':
+        return 'Format email tidak valid.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email atau password salah.';
+      case 'email-already-in-use':
+        return 'Email sudah terdaftar. Silakan login.';
+      case 'weak-password':
+        return 'Password terlalu lemah (minimal 6 karakter).';
+      case 'network-request-failed':
+        return 'Tidak ada koneksi internet.';
+      case 'too-many-requests':
+        return 'Terlalu banyak percobaan. Coba beberapa saat lagi.';
+      default:
+        return e.message ?? 'Terjadi kesalahan autentikasi.';
+    }
+  }
+
   // =====================================================
-  // AUTH
+  // AUTH (Firebase Auth Email/Password)
   // =====================================================
   UserModel? get currentUser => _currentUser;
 
-  Future<UserModel> loginDemo({String role = 'USER'}) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    switch (role) {
-      case 'ORGANIZER':
-        _currentUser = SeedData.demoOrganizer;
-        break;
-      case 'ADMIN':
-        _currentUser = SeedData.demoAdmin;
-        break;
-      default:
-        _currentUser = SeedData.demoUser;
+  bool get isSignedIn =>
+      _isFirebaseReady ? _auth.currentUser != null : _currentUser != null;
+
+  Future<UserModel> refreshUserProfile() async {
+    if (!_isFirebaseReady) {
+      if (_currentUser == null) throw Exception('Belum login');
+      return _currentUser!;
     }
+    await _syncCurrentUserFromFirebase();
+    if (_currentUser == null) throw Exception('Belum login');
     return _currentUser!;
   }
 
   Future<UserModel> register(String name, String email, String password) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    _currentUser = UserModel(
-      id: 'user_${_uuid.v4().substring(0, 8)}',
-      name: name,
-      email: email,
-      phone: '',
-      role: 'USER',
-      createdAt: DateTime.now(),
-    );
-    return _currentUser!;
+    final cleanName = name.trim();
+    final cleanEmail = email.trim();
+    if (!_isFirebaseReady) {
+      throw Exception('Firebase belum diinisialisasi.');
+    }
+
+    try {
+      final cred = await _auth.createUserWithEmailAndPassword(
+        email: cleanEmail,
+        password: password,
+      );
+      final user = cred.user;
+      if (user == null) {
+        throw Exception('Gagal membuat akun.');
+      }
+      await user.updateDisplayName(cleanName);
+      _currentUser = await _loadOrCreateUserProfile(user, fallbackName: cleanName);
+      return _currentUser!;
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_mapAuthError(e));
+    }
   }
 
   Future<UserModel> login(String email, String password) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    _currentUser = SeedData.demoUser;
-    return _currentUser!;
+    final cleanEmail = email.trim();
+    if (!_isFirebaseReady) {
+      throw Exception('Firebase belum diinisialisasi.');
+    }
+
+    try {
+      final cred = await _auth.signInWithEmailAndPassword(
+        email: cleanEmail,
+        password: password,
+      );
+      final user = cred.user;
+      if (user == null) {
+        throw Exception('Gagal masuk ke akun.');
+      }
+      _currentUser = await _loadOrCreateUserProfile(user);
+      return _currentUser!;
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_mapAuthError(e));
+    }
   }
 
-  void logout() {
+  Future<void> logout() async {
     _currentUser = null;
+    if (_isFirebaseReady) {
+      await _auth.signOut();
+    }
   }
 
   // =====================================================
@@ -148,8 +280,47 @@ class AppService {
   }
 
   // =====================================================
-  // OPEN TRIPS
+  // OPEN TRIPS (Firestore realtime + local cache fallback)
   // =====================================================
+  Stream<List<OpenTripModel>> watchOpenTrips() {
+    if (!_isFirebaseReady) {
+      return Stream.value(getAllOpenTrips());
+    }
+    return _db
+        .collection(AppConstants.openTripsCollection)
+        .snapshots()
+        .map((snapshot) {
+      if (snapshot.docs.isEmpty) {
+        return getAllOpenTrips();
+      }
+      final trips = snapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = data['id'] ?? doc.id;
+        return OpenTripModel.fromJson(data);
+      }).toList();
+      _openTrips = trips;
+      return trips.where((t) => t.status == 'active').toList();
+    });
+  }
+
+  Stream<OpenTripModel?> watchOpenTripById(String tripId) {
+    if (!_isFirebaseReady) {
+      return Stream.value(getOpenTripById(tripId));
+    }
+    return _db
+        .collection(AppConstants.openTripsCollection)
+        .doc(tripId)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) {
+        return getOpenTripById(tripId);
+      }
+      final data = Map<String, dynamic>.from(doc.data()!);
+      data['id'] = data['id'] ?? doc.id;
+      return OpenTripModel.fromJson(data);
+    });
+  }
+
   List<OpenTripModel> getAllOpenTrips() =>
       _openTrips.where((t) => t.status == 'active').toList();
 
@@ -263,8 +434,77 @@ class AppService {
   }
 
   // =====================================================
-  // BOOKINGS
+  // BOOKINGS (Firestore realtime streams)
   // =====================================================
+  BookingModel _bookingFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = Map<String, dynamic>.from(doc.data()!);
+    data['id'] = data['id'] ?? doc.id;
+    return BookingModel.fromJson(data);
+  }
+
+  Stream<List<BookingModel>> watchUserBookings() {
+    if (!_isFirebaseReady) {
+      return Stream.value(getUserBookings());
+    }
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.bookingsCollection)
+        .where('userId', isEqualTo: uid)
+        .snapshots()
+        .map((snap) {
+      final items = snap.docs.map(_bookingFromDoc).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _bookings = items;
+      return items;
+    });
+  }
+
+  Stream<BookingModel?> watchBookingById(String bookingId) {
+    if (!_isFirebaseReady) {
+      return Stream.value(getBookingById(bookingId));
+    }
+    return _db
+        .collection(AppConstants.bookingsCollection)
+        .doc(bookingId)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return _bookingFromDoc(doc);
+    });
+  }
+
+  /// Khusus role ORGANIZER: memantau booking untuk trip miliknya
+  Stream<List<BookingModel>> watchOrganizerBookings(String organizerId) {
+    if (!_isFirebaseReady || organizerId.isEmpty) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.bookingsCollection)
+        .where('organizerId', isEqualTo: organizerId)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map(_bookingFromDoc).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    });
+  }
+
+  /// Khusus role ADMIN: memantau semua transaksi secara realtime
+  Stream<List<BookingModel>> watchAllBookings() {
+    if (!_isFirebaseReady) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.bookingsCollection)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map(_bookingFromDoc).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    });
+  }
+
   List<BookingModel> getUserBookings() {
     if (_currentUser == null) return [];
     return _bookings.where((b) => b.userId == _currentUser!.id).toList()
@@ -274,8 +514,10 @@ class AppService {
   List<BookingModel> getUpcomingBookings() {
     return getUserBookings()
         .where((b) =>
-            b.bookingStatus == AppConstants.bookingConfirmed &&
-            b.tripDate.isAfter(DateTime.now()))
+            (b.bookingStatus == AppConstants.bookingConfirmed ||
+                b.bookingStatus == AppConstants.bookingPendingPayment ||
+                b.paymentStatus == AppConstants.paymentPending) &&
+            b.tripDate.isAfter(DateTime.now().subtract(const Duration(days: 1))))
         .toList();
   }
 
@@ -284,7 +526,7 @@ class AppService {
         .where((b) =>
             b.bookingStatus == AppConstants.bookingCompleted ||
             (b.bookingStatus == AppConstants.bookingConfirmed &&
-                b.tripDate.isBefore(DateTime.now())))
+                b.tripDate.isBefore(DateTime.now().subtract(const Duration(days: 1)))))
         .toList();
   }
 
@@ -302,13 +544,13 @@ class AppService {
     }
   }
 
-  Future<BookingModel> createBooking({
+  /// Fallback simulasi hanya dipakai jika PAYMENT_MODE=simulation (offline demo).
+  Future<BookingModel> createSimulatedBooking({
     required String tripId,
     required int participants,
     required List<ParticipantData> participantData,
-    required String paymentMethod,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 600));
 
     final trip = getOpenTripById(tripId);
     if (trip == null) throw Exception('Open trip tidak ditemukan');
@@ -327,6 +569,8 @@ class AppService {
       destinationId: trip.destinationId,
       tripName: 'Open Trip ${trip.destinationName}',
       destinationName: trip.destinationName,
+      organizerId: trip.organizerId,
+      organizerName: trip.organizerName,
       tripDate: trip.date,
       duration: trip.duration,
       meetingPoint: trip.meetingPoint,
@@ -334,49 +578,24 @@ class AppService {
       participantData: participantData,
       pricePerPerson: trip.price,
       totalPrice: trip.price * participants,
-      paymentMethod: paymentMethod,
+      paymentMethod: 'SIMULATION',
       paymentStatus: AppConstants.paymentPaid,
       bookingStatus: AppConstants.bookingConfirmed,
       qrCode: bookingId,
       imageUrl: trip.imageUrl,
+      paidAt: DateTime.now(),
       createdAt: DateTime.now(),
     );
 
     _bookings.add(booking);
-
-    // Update trip slots
     final tripIndex = _openTrips.indexWhere((t) => t.id == tripId);
     if (tripIndex != -1) {
-      final updatedTrip = _openTrips[tripIndex].copyWith(
+      _openTrips[tripIndex] = _openTrips[tripIndex].copyWith(
         bookedSlots: _openTrips[tripIndex].bookedSlots + participants,
         availableSlots: _openTrips[tripIndex].availableSlots - participants,
       );
-      _openTrips[tripIndex] = updatedTrip;
     }
-
     return booking;
-  }
-
-  Future<void> cancelBooking(String bookingId) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    final idx = _bookings.indexWhere((b) => b.id == bookingId);
-    if (idx == -1) throw Exception('Booking tidak ditemukan');
-
-    final booking = _bookings[idx];
-    _bookings[idx] = booking.copyWith(
-      bookingStatus: AppConstants.bookingCancelled,
-      paymentStatus: AppConstants.paymentRefunded,
-    );
-
-    // Restore slots
-    final tripIdx = _openTrips.indexWhere((t) => t.id == booking.tripId);
-    if (tripIdx != -1) {
-      final trip = _openTrips[tripIdx];
-      _openTrips[tripIdx] = trip.copyWith(
-        bookedSlots: trip.bookedSlots - booking.participants,
-        availableSlots: trip.availableSlots + booking.participants,
-      );
-    }
   }
 
   // =====================================================
@@ -445,7 +664,6 @@ class AppService {
 
   void addChatMessage(ChatMessage message) {
     _chatMessages.add(message);
-    // Update session
     final idx = _chatSessions.indexWhere((s) => s.sessionId == message.sessionId);
     if (idx != -1) {
       final session = _chatSessions[idx];
