@@ -10,11 +10,13 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../core/constants/app_constants.dart';
 import '../data/datasources/seed_data.dart';
+import '../data/models/admin_notification_model.dart';
 import '../data/models/booking_model.dart';
 import '../data/models/chat_models.dart';
 import '../data/models/destination_model.dart';
 import '../data/models/open_trip_model.dart';
 import '../data/models/review_model.dart';
+import '../data/models/support_chat_model.dart';
 import '../data/models/user_model.dart';
 
 class AppService {
@@ -784,5 +786,183 @@ class AppService {
   void deleteChatSession(String sessionId) {
     _chatSessions.removeWhere((s) => s.sessionId == sessionId);
     _chatMessages.removeWhere((m) => m.sessionId == sessionId);
+  }
+
+  // =====================================================
+  // ADMIN NOTIFICATIONS (Firestore realtime, dibuat oleh server Vercel)
+  // =====================================================
+  Stream<List<AdminNotificationModel>> watchAdminNotifications() {
+    if (!_isFirebaseReady) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.notificationsCollection)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = data['id'] ?? doc.id;
+        return AdminNotificationModel.fromJson(data);
+      }).toList();
+    });
+  }
+
+  Future<void> markAdminNotificationRead(String notificationId) async {
+    if (!_isFirebaseReady || notificationId.isEmpty) return;
+    await _db
+        .collection(AppConstants.notificationsCollection)
+        .doc(notificationId)
+        .update({
+      'isRead': true,
+      'readAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> markAllAdminNotificationsRead(List<String> ids) async {
+    if (!_isFirebaseReady || ids.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in ids) {
+      final ref = _db.collection(AppConstants.notificationsCollection).doc(id);
+      batch.update(ref, {
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
+  // =====================================================
+  // DIRECT SUPPORT CHAT (Traveler <-> Admin di chats/{travelerUid}/messages)
+  // Terpisah dari chatbot Gemini (Asisten GoTrip).
+  // =====================================================
+  Stream<SupportChatThread?> watchSupportThread(String travelerUid) {
+    if (!_isFirebaseReady || travelerUid.isEmpty) {
+      return Stream.value(null);
+    }
+    return _db
+        .collection(AppConstants.chatsCollection)
+        .doc(travelerUid)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      final data = Map<String, dynamic>.from(doc.data()!);
+      data['travelerUid'] = data['travelerUid'] ?? doc.id;
+      return SupportChatThread.fromJson(data);
+    });
+  }
+
+  Stream<List<SupportChatThread>> watchAllSupportThreads() {
+    if (!_isFirebaseReady) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.chatsCollection)
+        .orderBy('lastMessageAt', descending: true)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['travelerUid'] = data['travelerUid'] ?? doc.id;
+        return SupportChatThread.fromJson(data);
+      }).toList();
+    });
+  }
+
+  Stream<List<SupportChatMessage>> watchSupportMessages(String travelerUid) {
+    if (!_isFirebaseReady || travelerUid.isEmpty) {
+      return Stream.value([]);
+    }
+    return _db
+        .collection(AppConstants.chatsCollection)
+        .doc(travelerUid)
+        .collection('messages')
+        .orderBy('createdAt', descending: false)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = data['id'] ?? doc.id;
+        return SupportChatMessage.fromJson(data);
+      }).toList();
+    });
+  }
+
+  Future<void> sendSupportMessage({
+    required String travelerUid,
+    required String travelerName,
+    String? travelerEmail,
+    required String text,
+    String? bookingId,
+  }) async {
+    final cleanText = text.trim();
+    if (cleanText.isEmpty) {
+      throw Exception('Pesan tidak boleh kosong.');
+    }
+    if (cleanText.length > 1000) {
+      throw Exception('Pesan terlalu panjang (maksimal 1000 karakter).');
+    }
+    if (!_isFirebaseReady) {
+      throw Exception('Firebase belum diinisialisasi.');
+    }
+
+    final fbUser = _auth.currentUser;
+    final user = _currentUser;
+    if (fbUser == null || user == null) {
+      throw Exception('Silakan login terlebih dahulu.');
+    }
+
+    final isAdminSender = user.role.toUpperCase() == AppConstants.roleAdmin;
+    final threadRef =
+        _db.collection(AppConstants.chatsCollection).doc(travelerUid);
+    final msgRef = threadRef.collection('messages').doc();
+
+    final batch = _db.batch();
+    batch.set(
+      threadRef,
+      {
+        'travelerUid': travelerUid,
+        if (!isAdminSender || travelerName.isNotEmpty)
+          'travelerName': travelerName,
+        if (travelerEmail != null && travelerEmail.isNotEmpty)
+          'travelerEmail': travelerEmail,
+        'lastMessage': cleanText,
+        'lastSenderRole': isAdminSender ? 'ADMIN' : 'USER',
+        'lastMessageAt': FieldValue.serverTimestamp(),
+        if (isAdminSender)
+          'unreadByTraveler': FieldValue.increment(1)
+        else
+          'unreadByAdmin': FieldValue.increment(1),
+        if (isAdminSender) 'unreadByAdmin': 0 else 'unreadByTraveler': 0,
+      },
+      SetOptions(merge: true),
+    );
+
+    batch.set(msgRef, {
+      'id': msgRef.id,
+      'senderId': fbUser.uid,
+      'senderName': user.name,
+      'senderRole': isAdminSender ? 'ADMIN' : 'USER',
+      'text': cleanText,
+      if (bookingId != null && bookingId.isNotEmpty) 'bookingId': bookingId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
+  }
+
+  Future<void> markSupportThreadRead({
+    required String travelerUid,
+    required bool byAdmin,
+  }) async {
+    if (!_isFirebaseReady || travelerUid.isEmpty) return;
+    final threadRef =
+        _db.collection(AppConstants.chatsCollection).doc(travelerUid);
+    final snap = await threadRef.get();
+    if (!snap.exists) return;
+
+    await threadRef.update({
+      if (byAdmin) 'unreadByAdmin': 0 else 'unreadByTraveler': 0,
+    });
   }
 }

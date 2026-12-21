@@ -18,6 +18,7 @@ class AppConstants {
   static const String chatSessionsCollection = 'chat_sessions';
   static const String chatMessagesCollection = 'chat_messages';
   static const String notificationsCollection = 'notifications';
+  static const String chatsCollection = 'chats';
   static const String organizersCollection = 'organizers';
 
   // Booking Status

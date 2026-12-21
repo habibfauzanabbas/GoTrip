@@ -4,8 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../data/models/booking_model.dart';
+import '../../../data/models/support_chat_model.dart';
 import '../../../services/app_service.dart';
 import '../auth/login_screen.dart';
+import '../chat/support_chat_screen.dart';
 import 'admin_panel_screen.dart';
 import 'organizer_panel_screen.dart';
 
@@ -235,6 +237,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     },
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            if (role == AppConstants.roleUser && user != null) ...[
+              StreamBuilder<SupportChatThread?>(
+                stream: _appService.watchSupportThread(user.id),
+                builder: (context, chatSnap) {
+                  final unread = chatSnap.data?.unreadByTraveler ?? 0;
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.support_agent_rounded,
+                          color: AppColors.primary,
+                        ),
+                        title: Text(
+                          'Chat Admin',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Tanya langsung ke Admin seputar booking & pembayaran',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (unread > 0)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentRed,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$unread',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SupportChatScreen(
+                                travelerUid: user.id,
+                                travelerName: user.name,
+                                travelerEmail: user.email,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 16),
             ],

@@ -1,5 +1,6 @@
 const { admin, getDb, getAuth } = require('./_lib/firebaseAdmin');
 const { applyCors, parseJsonBody } = require('./_lib/midtrans');
+const { buildAdminNotificationPayload } = require('./_lib/notifications');
 
 const MIDTRANS_SANDBOX_SNAP_URL =
   'https://app.sandbox.midtrans.com/snap/v1/transactions';
@@ -249,6 +250,33 @@ module.exports = async function handler(req, res) {
       snapToken: snapJson.token,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
+
+    // Buat notifikasi Admin (ID deterministik agar tidak dobel jika retry)
+    try {
+      const notifPayload = buildAdminNotificationPayload({
+        type: 'NEW_BOOKING',
+        bookingId: txResult.bookingId,
+        travelerUid: uid,
+        travelerName: txResult.customerName,
+        tripId,
+        tripName: txResult.tripName,
+        participants,
+        totalPrice: txResult.totalPrice,
+        paymentStatus: 'PENDING',
+      });
+      await db
+        .collection('notifications')
+        .doc(notifPayload.id)
+        .create({
+          ...notifPayload,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+    } catch (notifErr) {
+      // Abaikan ALREADY_EXISTS agar tidak duplikat; transaksi booking tetap berhasil
+      if (notifErr?.code !== 6 && notifErr?.code !== 'already-exists') {
+        console.error('Failed to create booking notification:', notifErr.message);
+      }
+    }
 
     return res.status(200).json({
       bookingId: txResult.bookingId,

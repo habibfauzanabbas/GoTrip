@@ -2,8 +2,10 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../data/models/support_chat_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../services/app_service.dart';
+import '../admin/admin_chat_list_screen.dart';
 import '../admin/admin_dashboard_screen.dart';
 import '../assistant/assistant_screen.dart';
 import '../explore/explore_screen.dart';
@@ -73,20 +75,26 @@ class _MainScreenState extends State<MainScreen> {
       screens = const [
         AdminDashboardScreen(),
         AdminPanelScreen(),
+        AdminChatListScreen(),
         ProfileScreen(),
       ];
-      navItems = const [
-        BottomNavigationBarItem(
+      navItems = [
+        const BottomNavigationBarItem(
           icon: Icon(Icons.admin_panel_settings_outlined),
           activeIcon: Icon(Icons.admin_panel_settings_rounded),
           label: 'Dashboard',
         ),
-        BottomNavigationBarItem(
+        const BottomNavigationBarItem(
           icon: Icon(Icons.receipt_long_outlined),
           activeIcon: Icon(Icons.receipt_long_rounded),
           label: 'Transaksi',
         ),
         BottomNavigationBarItem(
+          icon: _AdminChatBadgeIcon(active: false),
+          activeIcon: _AdminChatBadgeIcon(active: true),
+          label: 'Chat',
+        ),
+        const BottomNavigationBarItem(
           icon: Icon(Icons.person_outline),
           activeIcon: Icon(Icons.person_rounded),
           label: 'Profile',
@@ -162,6 +170,56 @@ class _MainScreenState extends State<MainScreen> {
               backgroundColor: AppColors.primary,
             )
           : null,
+    );
+  }
+}
+
+class _AdminChatBadgeIcon extends StatelessWidget {
+  final bool active;
+
+  const _AdminChatBadgeIcon({required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<SupportChatThread>>(
+      stream: AppService().watchAllSupportThreads(),
+      builder: (context, snapshot) {
+        final unreadTotal = (snapshot.data ?? []).fold<int>(
+          0,
+          (sum, t) => sum + t.unreadByAdmin,
+        );
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(
+              active ? Icons.chat_bubble_rounded : Icons.chat_bubble_outline,
+            ),
+            if (unreadTotal > 0)
+              Positioned(
+                right: -6,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentRed,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    unreadTotal > 99 ? '99+' : '$unreadTotal',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -78,5 +78,39 @@ service cloud.firestore {
     match /counters/{docId} {
       allow read, write: if false;
     }
+
+    // Notifikasi Admin: dibuat eksklusif oleh server Vercel (Admin SDK).
+    // Client tidak boleh membuat atau menghapus notifikasi.
+    // Admin hanya dapat membaca dan menandai isRead/readAt.
+    match /notifications/{notifId} {
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt'])
+        && request.resource.data.isRead is bool;
+      allow create, delete: if false;
+    }
+
+    // Chat langsung Traveler <-> Admin:
+    // Traveler hanya dapat membaca & menulis ruang chat miliknya (travelerUid == auth.uid),
+    // Admin dapat membaca & membalas semua ruang chat,
+    // dan senderId pada setiap pesan wajib sama dengan auth.uid pengirim.
+    match /chats/{travelerUid} {
+      allow read: if isSignedIn() && (request.auth.uid == travelerUid || isAdmin());
+      allow create, update: if isSignedIn()
+        && (request.auth.uid == travelerUid || isAdmin())
+        && request.resource.data.travelerUid == travelerUid;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (request.auth.uid == travelerUid || isAdmin());
+        allow create: if isSignedIn()
+          && (request.auth.uid == travelerUid || isAdmin())
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+        allow update, delete: if false;
+      }
+    }
   }
 }

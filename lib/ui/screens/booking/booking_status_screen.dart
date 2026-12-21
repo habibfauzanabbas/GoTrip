@@ -8,6 +8,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
+import '../chat/support_chat_screen.dart';
 import '../eticket/eticket_screen.dart';
 import '../main/main_screen.dart';
 
@@ -334,6 +335,44 @@ class _BookingStatusScreenState extends State<BookingStatusScreen> {
               ),
             ),
           ],
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                final user = _appService.currentUser;
+                final uid = user?.id.isNotEmpty == true ? user!.id : booking.userId;
+                final name = user?.name.isNotEmpty == true
+                    ? user!.name
+                    : (booking.participantData.isNotEmpty
+                        ? booking.participantData.first.name
+                        : 'Traveler');
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SupportChatScreen(
+                      travelerUid: uid,
+                      travelerName: name,
+                      travelerEmail: user?.email,
+                      initialBookingId: booking.id,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.support_agent_rounded, size: 18),
+              label: const Text('Chat Admin'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
 
           const SizedBox(height: 12),
 

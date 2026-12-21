@@ -221,6 +221,7 @@ void main() {
               usersStream: Stream.value(users),
               tripsStream: Stream.value(SeedData.openTrips),
               bookingsStream: Stream.value(sampleBookings),
+              notificationsStream: Stream.value(const []),
             ),
           ),
         );
@@ -234,6 +235,13 @@ void main() {
         expect(find.text('Jumlah Transaksi'), findsOneWidget);
         expect(find.text('Total PAID'), findsOneWidget);
         expect(find.text('Rp550.000'), findsWidgets);
+
+        await tester.scrollUntilVisible(
+          find.text('GT-2027-90001'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump();
         expect(find.text('GT-2027-90001'), findsOneWidget);
       },
     );

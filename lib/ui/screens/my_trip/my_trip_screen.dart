@@ -9,6 +9,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
 import '../booking/booking_status_screen.dart';
+import '../chat/support_chat_screen.dart';
 import '../eticket/eticket_screen.dart';
 import '../review/write_review_screen.dart';
 import '../trip_detail/trip_detail_screen.dart';
@@ -437,6 +438,43 @@ class _MyTripScreenState extends State<MyTripScreen>
                       color: AppColors.textTertiary,
                     ),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final user = _appService.currentUser;
+                    final uid = user?.id.isNotEmpty == true
+                        ? user!.id
+                        : booking.userId;
+                    final name = user?.name.isNotEmpty == true
+                        ? user!.name
+                        : (booking.participantData.isNotEmpty
+                            ? booking.participantData.first.name
+                            : 'Traveler');
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SupportChatScreen(
+                          travelerUid: uid,
+                          travelerName: name,
+                          travelerEmail: user?.email,
+                          initialBookingId: booking.id,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.support_agent_rounded, size: 16),
+                  label: const Text('Chat Admin', style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

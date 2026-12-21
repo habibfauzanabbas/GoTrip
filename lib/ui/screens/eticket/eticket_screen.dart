@@ -7,6 +7,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/booking_model.dart';
+import '../../../services/app_service.dart';
+import '../chat/support_chat_screen.dart';
 import '../main/main_screen.dart';
 
 class ETicketScreen extends StatelessWidget {
@@ -372,6 +374,49 @@ class ETicketScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 24),
+
+            // Chat Admin button
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: () {
+                  final user = AppService().currentUser;
+                  final uid = user?.id.isNotEmpty == true ? user!.id : booking.userId;
+                  final name = user?.name.isNotEmpty == true
+                      ? user!.name
+                      : (booking.participantData.isNotEmpty
+                          ? booking.participantData.first.name
+                          : 'Traveler');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SupportChatScreen(
+                        travelerUid: uid,
+                        travelerName: name,
+                        travelerEmail: user?.email,
+                        initialBookingId: booking.id,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.support_agent_rounded, size: 18),
+                label: Text(
+                  'Chat Admin',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
 
             // Back to Main screen button
             SizedBox(

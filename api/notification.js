@@ -6,6 +6,10 @@ const {
   isAmountMatching,
   computeNextBookingTransition,
 } = require('./_lib/midtrans');
+const {
+  buildNotificationId,
+  buildAdminNotificationPayload,
+} = require('./_lib/notifications');
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -68,7 +72,13 @@ module.exports = async function handler(req, res) {
   try {
     const result = await db.runTransaction(async (tx) => {
       const bookingRef = db.collection('bookings').doc(String(orderId));
-      const bookingSnap = await tx.get(bookingRef);
+      const paidNotifId = buildNotificationId(orderId, 'PAYMENT_PAID');
+      const paidNotifRef = db.collection('notifications').doc(paidNotifId);
+
+      const [bookingSnap, paidNotifSnap] = await Promise.all([
+        tx.get(bookingRef),
+        tx.get(paidNotifRef),
+      ]);
 
       // b) Pastikan booking ada (404) & gross_amount cocok (400)
       if (!bookingSnap.exists) {
@@ -120,6 +130,28 @@ module.exports = async function handler(req, res) {
       }
 
       tx.update(bookingRef, updateFields);
+
+      // Buat notifikasi Admin saat pembayaran pertama kali menjadi PAID (anti-dobel)
+      if (transition.becamePaid && !paidNotifSnap.exists) {
+        const travelerName =
+          booking.participantData?.[0]?.name || 'Traveler';
+        const notifPayload = buildAdminNotificationPayload({
+          type: 'PAYMENT_PAID',
+          bookingId: String(orderId),
+          travelerUid: booking.userId || '',
+          travelerName,
+          tripId: booking.tripId || '',
+          tripName: booking.tripName || '',
+          participants: booking.participants || 1,
+          totalPrice: booking.totalPrice || 0,
+          paymentStatus: 'PAID',
+          paymentType: paymentType || booking.paymentType || null,
+        });
+        tx.set(paidNotifRef, {
+          ...notifPayload,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
 
       return {
         ok: true,
