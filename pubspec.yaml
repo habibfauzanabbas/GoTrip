@@ -45,7 +45,6 @@ dependencies:
 
   # Panorama / VR 360
   panorama_viewer: ^2.0.7
-  device_preview: 1.2.0
 
 dev_dependencies:
   flutter_test:
