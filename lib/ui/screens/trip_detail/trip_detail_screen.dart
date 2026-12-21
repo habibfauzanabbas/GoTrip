@@ -32,19 +32,22 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final trip = _appService.getOpenTripById(widget.tripId);
+    return StreamBuilder<OpenTripModel?>(
+      stream: _appService.watchOpenTripById(widget.tripId),
+      builder: (context, snapshot) {
+        final trip = snapshot.data ?? _appService.getOpenTripById(widget.tripId);
 
-    if (trip == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Detail Trip')),
-        body: const Center(child: Text('Trip tidak ditemukan')),
-      );
-    }
+        if (trip == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Detail Trip')),
+            body: const Center(child: Text('Trip tidak ditemukan')),
+          );
+        }
 
-    final destination = _appService.getDestinationById(trip.destinationId);
-    final hasVR = trip.vrUrl != null || (destination?.hasVR ?? false);
+        final destination = _appService.getDestinationById(trip.destinationId);
+        final hasVR = trip.vrUrl != null || (destination?.hasVR ?? false);
 
-    return Scaffold(
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
@@ -367,6 +370,8 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
           ),
         ],
       ),
+        );
+      },
     );
   }
 

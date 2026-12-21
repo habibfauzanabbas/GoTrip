@@ -1,11 +1,15 @@
 // GoTrip - lib/ui/screens/checkout/checkout_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../data/models/open_trip_model.dart';
 import '../../../data/models/booking_model.dart';
+import '../../../data/models/open_trip_model.dart';
 import '../../../services/app_service.dart';
+import '../../../services/payment_service.dart';
+import '../booking/booking_status_screen.dart';
 import '../eticket/eticket_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
@@ -32,49 +36,19 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final _appService = AppService();
-  String _selectedPaymentMethod = 'QRIS';
+  final _paymentService = PaymentService();
   bool _isProcessing = false;
-
-  final List<Map<String, dynamic>> _paymentOptions = [
-    {
-      'id': 'QRIS',
-      'name': 'QRIS (Semua E-Wallet / Mobile Banking)',
-      'icon': Icons.qr_code_scanner_rounded,
-      'badge': 'Instan',
-      'desc': 'Scan QR Code langsung dari BCA Mobile, GoPay, OVO, ShopeePay, DANA',
-    },
-    {
-      'id': 'BCA_VA',
-      'name': 'BCA Virtual Account',
-      'icon': Icons.account_balance_rounded,
-      'badge': 'Otomatis',
-      'desc': 'Transfer bebas biaya via myBCA, BCA Mobile, atau ATM',
-    },
-    {
-      'id': 'MANDIRI_VA',
-      'name': 'Mandiri Virtual Account',
-      'icon': Icons.account_balance_rounded,
-      'badge': 'Otomatis',
-      'desc': 'Transfer melalui Livin by Mandiri atau ATM',
-    },
-    {
-      'id': 'GOPAY',
-      'name': 'GoPay / GoPay Coins',
-      'icon': Icons.account_balance_wallet_rounded,
-      'badge': null,
-      'desc': 'Buka aplikasi Gojek untuk verifikasi pembayaran',
-    },
-  ];
 
   @override
   Widget build(BuildContext context) {
     final totalPrice = widget.trip.price * widget.participantCount;
+    final isSimulation = AppConfig.paymentMode == PaymentMode.simulation;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
-          'Metode Pembayaran',
+          'Ringkasan Pembayaran',
           style: GoogleFonts.plusJakartaSans(
             fontWeight: FontWeight.bold,
             fontSize: 18,
@@ -95,18 +69,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.secondary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: AppColors.secondary.withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.timer_outlined, color: AppColors.secondary, size: 20),
+                        const Icon(
+                          Icons.timer_outlined,
+                          color: AppColors.secondary,
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Selesaikan pembayaran dalam 23:59:00 untuk mengamankan slot trip kamu.',
+                            'Batas waktu pembayaran adalah 30 menit setelah transaksi '
+                            'dibuat agar slot trip tetap aman.',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12,
-                              color: AppColors.secondary,
+                              color: AppColors.secondaryDark,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -134,29 +115,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Total Tagihan',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Estimasi Total Tagihan',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              CurrencyFormatter.formatRupiah(totalPrice),
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primary,
+                              const SizedBox(height: 4),
+                              Text(
+                                CurrencyFormatter.formatRupiah(totalPrice),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.primaryLight.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(8),
@@ -174,139 +160,125 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  Text(
-                    'Pilih Cara Pembayaran',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                  // Trip & Order Summary Card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Payment Options List
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _paymentOptions.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final opt = _paymentOptions[index];
-                      final isSelected = _selectedPaymentMethod == opt['id'];
-
-                      return InkWell(
-                        onTap: () {
-                          setState(() {
-                            _selectedPaymentMethod = opt['id'] as String;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isSelected ? AppColors.primary : AppColors.border,
-                              width: isSelected ? 2 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppColors.primary.withValues(alpha: 0.1)
-                                      : AppColors.background,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(
-                                  opt['icon'] as IconData,
-                                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            opt['name'] as String,
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ),
-                                        if (opt['badge'] != null)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.accentGreen.withValues(alpha: 0.15),
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              opt['badge'] as String,
-                                              style: GoogleFonts.plusJakartaSans(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.accentGreen,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      opt['desc'] as String,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 11,
-                                        color: AppColors.textTertiary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Radio<String>(
-                                value: opt['id'] as String,
-                                groupValue: _selectedPaymentMethod,
-                                activeColor: AppColors.primary,
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() => _selectedPaymentMethod = val);
-                                  }
-                                },
-                              ),
-                            ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Detail Pemesanan',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                      );
-                    },
+                        const SizedBox(height: 12),
+                        _summaryRow('Open Trip', widget.trip.destinationName),
+                        _summaryRow('Meeting Point', widget.trip.meetingPoint),
+                        _summaryRow('Durasi', widget.trip.duration),
+                        _summaryRow(
+                          'Harga / Orang',
+                          CurrencyFormatter.formatRupiah(widget.trip.price),
+                        ),
+                        _summaryRow('Jumlah Peserta', '${widget.participantCount} orang'),
+                        _summaryRow('Pemesan', widget.contactEmail),
+                        if (widget.specialRequests != null &&
+                            widget.specialRequests!.isNotEmpty)
+                          _summaryRow('Catatan', widget.specialRequests!),
+                      ],
+                    ),
                   ),
 
                   const SizedBox(height: 20),
 
-                  // Security Guarantee
+                  // Gateway Info Box
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.verified_user_rounded,
+                            color: AppColors.primary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isSimulation
+                                    ? 'Mode Simulasi Offline'
+                                    : 'Pembayaran via Midtrans Snap (Sandbox)',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isSimulation
+                                    ? 'Aktif karena PAYMENT_MODE=simulation.'
+                                    : 'Pilih metode bayar (QRIS, GoPay, BCA VA, Mandiri, '
+                                        'Kartu) langsung di halaman resmi Midtrans. '
+                                        'Total tagihan akhir dihitung & diverifikasi oleh server.',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.security, size: 16, color: AppColors.accentGreen),
+                      const Icon(
+                        Icons.security,
+                        size: 16,
+                        color: AppColors.accentGreen,
+                      ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Pembayaran Aman Terenkripsi 256-Bit SSL',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
+                      Flexible(
+                        child: Text(
+                          'Status PAID hanya diterbitkan oleh verifikasi server (webhook).',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -337,16 +309,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: _isProcessing
                     ? const SizedBox(
                         height: 24,
                         width: 24,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
                       )
                     : Text(
-                        'Bayar ${CurrencyFormatter.formatRupiah(totalPrice)}',
+                        'Bayar Sekarang',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -360,32 +337,88 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _processPayment() async {
+  Widget _summaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _processPayment() async {
+    if (_isProcessing) return;
     setState(() => _isProcessing = true);
 
-    try {
-      final participantData = widget.participantNames.map((name) {
-        return ParticipantData(
-          name: name,
-          phone: widget.contactPhone,
-          email: widget.contactEmail,
-        );
-      }).toList();
+    final participantData = widget.participantNames.map((name) {
+      return ParticipantData(
+        name: name,
+        phone: widget.contactPhone,
+        email: widget.contactEmail,
+      );
+    }).toList();
 
-      final booking = await _appService.createBooking(
+    try {
+      if (AppConfig.paymentMode == PaymentMode.simulation) {
+        final booking = await _appService.createSimulatedBooking(
+          tripId: widget.trip.id,
+          participants: widget.participantCount,
+          participantData: participantData,
+        );
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => ETicketScreen(booking: booking)),
+        );
+        return;
+      }
+
+      final result = await _paymentService.createSnapTransaction(
         tripId: widget.trip.id,
         participants: widget.participantCount,
         participantData: participantData,
-        paymentMethod: _selectedPaymentMethod,
+        contactPhone: widget.contactPhone,
+        contactEmail: widget.contactEmail,
+        specialRequests: widget.specialRequests,
       );
 
-      if (!mounted) return;
+      // Buka halaman Snap Midtrans (HTTPS) melalui browser eksternal / url_launcher
+      final paymentUri = Uri.parse(result.redirectUrl);
+      await launchUrl(paymentUri, mode: LaunchMode.externalApplication);
 
-      // Navigate to ETicketScreen and clear previous booking screens from stack
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => ETicketScreen(booking: booking),
+          builder: (_) => BookingStatusScreen(
+            bookingId: result.bookingId,
+            fallbackRedirectUrl: result.redirectUrl,
+          ),
         ),
       );
     } catch (e) {
@@ -393,7 +426,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       setState(() => _isProcessing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memproses reservasi: $e'),
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: AppColors.accentRed,
         ),
       );

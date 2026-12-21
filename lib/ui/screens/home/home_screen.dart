@@ -33,14 +33,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = _appService.currentUser;
-    final popularTrips = _appService.getPopularTrips();
-    final nearestTrips = _appService.getNearestTrips();
     final vrDestinations = _appService.getVRDestinations();
-    final allTrips = _selectedCategory == 'Semua'
-        ? _appService.getAllOpenTrips()
-        : _appService.searchTrips(category: _selectedCategory);
 
-    return Scaffold(
+    return StreamBuilder<List<OpenTripModel>>(
+      stream: _appService.watchOpenTrips(),
+      builder: (context, snapshot) {
+        final popularTrips = _appService.getPopularTrips();
+        final nearestTrips = _appService.getNearestTrips();
+        final allTrips = _selectedCategory == 'Semua'
+            ? (snapshot.data ?? _appService.getAllOpenTrips())
+            : _appService.searchTrips(category: _selectedCategory);
+
+        return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: RefreshIndicator(
@@ -126,6 +130,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+        );
+      },
     );
   }
 

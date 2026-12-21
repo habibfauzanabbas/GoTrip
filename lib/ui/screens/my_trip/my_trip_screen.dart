@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
+import '../booking/booking_status_screen.dart';
 import '../eticket/eticket_screen.dart';
 import '../review/write_review_screen.dart';
 import '../trip_detail/trip_detail_screen.dart';
@@ -37,41 +39,62 @@ class _MyTripScreenState extends State<MyTripScreen>
 
   @override
   Widget build(BuildContext context) {
-    final upcoming = _appService.getUpcomingBookings();
-    final completed = _appService.getCompletedBookings();
-    final cancelled = _appService.getCancelledBookings();
+    return StreamBuilder<List<BookingModel>>(
+      stream: _appService.watchUserBookings(),
+      builder: (context, snapshot) {
+        final all = snapshot.data ?? [];
+        final now = DateTime.now().subtract(const Duration(days: 1));
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          'Perjalanan Saya',
-          style: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+        final upcoming = all
+            .where((b) =>
+                (b.bookingStatus == AppConstants.bookingConfirmed ||
+                    b.bookingStatus == AppConstants.bookingPendingPayment ||
+                    b.paymentStatus == AppConstants.paymentPending) &&
+                b.tripDate.isAfter(now))
+            .toList();
+        final completed = all
+            .where((b) =>
+                b.bookingStatus == AppConstants.bookingCompleted ||
+                (b.bookingStatus == AppConstants.bookingConfirmed &&
+                    b.tripDate.isBefore(now)))
+            .toList();
+        final cancelled = all
+            .where((b) => b.bookingStatus == AppConstants.bookingCancelled)
+            .toList();
+
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(
+            title: Text(
+              'Perjalanan Saya',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+            bottom: TabBar(
+              controller: _tabController,
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textSecondary,
+              indicatorColor: AppColors.primary,
+              labelStyle: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+              tabs: [
+                Tab(text: 'Akan Datang (${upcoming.length})'),
+                Tab(text: 'Selesai (${completed.length})'),
+                Tab(text: 'Dibatalkan (${cancelled.length})'),
+              ],
+            ),
           ),
-        ),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textSecondary,
-          indicatorColor: AppColors.primary,
-          labelStyle: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-          tabs: [
-            Tab(text: 'Akan Datang (${upcoming.length})'),
-            Tab(text: 'Selesai (${completed.length})'),
-            Tab(text: 'Dibatalkan (${cancelled.length})'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildBookingList(upcoming, isUpcoming: true),
-          _buildBookingList(completed, isCompleted: true),
-          _buildBookingList(cancelled, isCancelled: true),
-        ],
-      ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildBookingList(upcoming, isUpcoming: true),
+              _buildBookingList(completed, isCompleted: true),
+              _buildBookingList(cancelled, isCancelled: true),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -147,6 +170,8 @@ class _MyTripScreenState extends State<MyTripScreen>
     bool isCompleted = false,
     bool isCancelled = false,
   }) {
+    final badge = _statusBadge(booking);
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -192,27 +217,27 @@ class _MyTripScreenState extends State<MyTripScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: isCancelled
-                                  ? AppColors.accentRed.withValues(alpha: 0.1)
-                                  : (isCompleted
-                                      ? AppColors.accentGreen.withValues(alpha: 0.1)
-                                      : AppColors.primary.withValues(alpha: 0.1)),
+                              color: badge.color.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              booking.bookingStatus.toUpperCase(),
+                              badge.label,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: isCancelled
-                                    ? AppColors.accentRed
-                                    : (isCompleted ? AppColors.accentGreen : AppColors.primary),
+                                color: badge.color,
                               ),
                             ),
                           ),
@@ -234,20 +259,30 @@ class _MyTripScreenState extends State<MyTripScreen>
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.textSecondary),
-                          const SizedBox(width: 4),
-                          Text(
-                            DateFormatter.formatShort(booking.tripDate),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                DateFormatter.formatShort(booking.tripDate),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
                           Text('•', style: TextStyle(color: Colors.grey.shade400)),
-                          const SizedBox(width: 8),
                           Text(
                             '${booking.participants} Peserta',
                             style: GoogleFonts.plusJakartaSans(
@@ -273,19 +308,57 @@ class _MyTripScreenState extends State<MyTripScreen>
             ),
           ),
           const Divider(height: 1),
-          // Action Buttons
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                if (isUpcoming) ...[
+                if (isUpcoming && booking.isPendingPayment) ...[
                   TextButton(
-                    onPressed: () => _confirmCancelBooking(booking),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.accentRed),
-                    child: const Text('Batalkan', style: TextStyle(fontSize: 12)),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BookingStatusScreen(
+                            bookingId: booking.id,
+                            fallbackRedirectUrl: booking.redirectUrl,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Cek Status', style: TextStyle(fontSize: 12)),
                   ),
-                  const SizedBox(width: 8),
+                  if (booking.canContinuePayment)
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BookingStatusScreen(
+                              bookingId: booking.id,
+                              fallbackRedirectUrl: booking.redirectUrl,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.payment_rounded, size: 16),
+                      label: const Text('Lanjutkan Bayar', style: TextStyle(fontSize: 12)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.warning,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                ],
+                if (isUpcoming && booking.isPaid)
                   ElevatedButton.icon(
                     onPressed: () {
                       Navigator.push(
@@ -300,11 +373,15 @@ class _MyTripScreenState extends State<MyTripScreen>
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                     ),
                   ),
-                ],
                 if (isCompleted) ...[
                   OutlinedButton(
                     onPressed: () {
@@ -316,12 +393,16 @@ class _MyTripScreenState extends State<MyTripScreen>
                       );
                     },
                     style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                     ),
                     child: const Text('Detail Trip', style: TextStyle(fontSize: 12)),
                   ),
-                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     onPressed: () {
                       Navigator.push(
@@ -336,20 +417,26 @@ class _MyTripScreenState extends State<MyTripScreen>
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.secondary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                     ),
                   ),
                 ],
-                if (isCancelled) ...[
+                if (isCancelled)
                   Text(
-                    'Dana Dikembalikan',
+                    booking.paymentStatus == AppConstants.paymentExpired
+                        ? 'Pembayaran kedaluwarsa • Slot dikembalikan'
+                        : 'Status: ${booking.paymentStatus}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
                       color: AppColors.textTertiary,
                     ),
                   ),
-                ],
               ],
             ),
           ),
@@ -358,35 +445,26 @@ class _MyTripScreenState extends State<MyTripScreen>
     );
   }
 
-  void _confirmCancelBooking(BookingModel booking) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Batalkan Reservasi?'),
-        content: Text(
-          'Apakah kamu yakin ingin membatalkan reservasi "${booking.tripName}"? Slot kamu akan dikembalikan ke kuota publik.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tidak'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.accentRed),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _appService.cancelBooking(booking.id);
-              if (mounted) {
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Reservasi berhasil dibatalkan')),
-                );
-              }
-            },
-            child: const Text('Ya, Batalkan', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+  _BadgeStyle _statusBadge(BookingModel booking) {
+    switch (booking.paymentStatus.toUpperCase()) {
+      case AppConstants.paymentPaid:
+        return const _BadgeStyle('LUNAS', AppColors.accentGreen);
+      case AppConstants.paymentPending:
+        return const _BadgeStyle('Menunggu pembayaran', AppColors.warning);
+      case AppConstants.paymentExpired:
+        return const _BadgeStyle('EXPIRED', AppColors.warning);
+      case AppConstants.paymentFailed:
+        return const _BadgeStyle('GAGAL', AppColors.accentRed);
+      case AppConstants.paymentCancelled:
+        return const _BadgeStyle('DIBATALKAN', AppColors.accentRed);
+      default:
+        return _BadgeStyle(booking.paymentStatus, AppColors.primary);
+    }
   }
+}
+
+class _BadgeStyle {
+  final String label;
+  final Color color;
+  const _BadgeStyle(this.label, this.color);
 }

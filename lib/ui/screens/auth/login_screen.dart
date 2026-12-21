@@ -16,31 +16,90 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _isLoading = false;
   bool _obscurePassword = true;
 
   Future<void> _login() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Email dan password wajib diisi.')),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
-      await AppService().login(
-        _emailController.text,
-        _passwordController.text,
-      );
+      await AppService().login(email, password);
       if (mounted) _goToMain();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Login gagal: $e')),
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
     if (mounted) setState(() => _isLoading = false);
   }
 
-  Future<void> _demoLogin() async {
-    setState(() => _isLoading = true);
-    await AppService().loginDemo();
-    if (mounted) _goToMain();
+  Future<void> _fillDemoEmail() async {
+    final selectedEmail = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pilih Email Akun Demo',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Password akun demo tidak disimpan di aplikasi demi keamanan. '
+                'Masukkan password sesuai akun Firebase Auth Anda.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.person_outline, color: AppColors.primary),
+                title: const Text('Traveler (USER)'),
+                subtitle: const Text('demo@gotrip.app'),
+                onTap: () => Navigator.pop(ctx, 'demo@gotrip.app'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.groups_outlined, color: AppColors.secondary),
+                title: const Text('Organizer (Lampung Adventure)'),
+                subtitle: const Text('lampungadventure@gotrip.app'),
+                onTap: () => Navigator.pop(ctx, 'lampungadventure@gotrip.app'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings_outlined, color: AppColors.accentRed),
+                title: const Text('Admin (GoTrip Admin)'),
+                subtitle: const Text('admin@gotrip.app'),
+                onTap: () => Navigator.pop(ctx, 'admin@gotrip.app'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selectedEmail != null && mounted) {
+      setState(() => _emailController.text = selectedEmail);
+      _passwordFocus.requestFocus();
+    }
   }
 
   void _goToMain() {
@@ -54,6 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -92,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Masuk untuk mulai menjelajahi open trip terbaik.',
+                'Masuk dengan akun Firebase untuk mulai menjelajahi open trip terbaik.',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
                   color: AppColors.textSecondary,
@@ -113,6 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
               // Password
               TextField(
                 controller: _passwordController,
+                focusNode: _passwordFocus,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(
                   labelText: 'Password',
@@ -162,14 +223,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Demo Login
+              // Pilih Email Akun Demo (tetap melalui Firebase Auth)
               SizedBox(
                 width: double.infinity,
                 height: 52,
                 child: OutlinedButton.icon(
-                  onPressed: _isLoading ? null : _demoLogin,
+                  onPressed: _isLoading ? null : _fillDemoEmail,
                   icon: const Text('🚀'),
-                  label: const Text('Quick Demo Login'),
+                  label: const Text('Isi Email Akun Demo'),
                 ),
               ),
               const SizedBox(height: 32),

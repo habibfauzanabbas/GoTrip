@@ -2,8 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
 import '../auth/login_screen.dart';
+import 'admin_panel_screen.dart';
+import 'organizer_panel_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -18,8 +22,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = _appService.currentUser;
-    final userBookings = _appService.getUserBookings();
-    final completedTrips = _appService.getCompletedBookings();
+    final role = (user?.role ?? AppConstants.roleUser).toUpperCase();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -75,7 +78,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    user?.email ?? 'user@gotrip.id',
+                    user?.email ?? 'Belum login',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 13,
                       color: AppColors.textSecondary,
@@ -89,11 +92,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Peran: ${user?.role ?? "USER"}',
+                      'Peran: $role',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.secondary,
+                        color: AppColors.secondaryDark,
                       ),
                     ),
                   ),
@@ -103,88 +106,130 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             const SizedBox(height: 16),
 
-            // Statistics Row
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
+            // Statistics Row (realtime dari Firestore)
+            StreamBuilder<List<BookingModel>>(
+              stream: _appService.watchUserBookings(),
+              builder: (context, snapshot) {
+                final bookings = snapshot.data ?? [];
+                final completedCount = bookings
+                    .where((b) =>
+                        b.bookingStatus == AppConstants.bookingCompleted ||
+                        (b.bookingStatus == AppConstants.bookingConfirmed &&
+                            b.tripDate.isBefore(DateTime.now())))
+                    .length;
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStatItem('Total Reservasi', '${userBookings.length}'),
-                  Container(height: 30, width: 1, color: AppColors.border),
-                  _buildStatItem('Trip Selesai', '${completedTrips.length}'),
-                  Container(height: 30, width: 1, color: AppColors.border),
-                  _buildStatItem('Level Traveler', 'Explorer 🥉'),
-                ],
-              ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildStatItem('Total Reservasi', '${bookings.length}'),
+                      Container(height: 30, width: 1, color: AppColors.border),
+                      _buildStatItem('Trip Selesai', '$completedCount'),
+                      Container(height: 30, width: 1, color: AppColors.border),
+                      _buildStatItem('Role Akun', role),
+                    ],
+                  ),
+                );
+              },
             ),
 
             const SizedBox(height: 20),
 
-            // Demo Mode Switcher Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
+            // Menu khusus peran (Opsi 2): tampil hanya untuk ORGANIZER atau ADMIN
+            if (role == AppConstants.roleOrganizer) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.secondary.withValues(alpha: 0.4),
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Ganti Peran Mode Presentasi',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.qr_code_scanner_rounded,
+                      color: AppColors.secondaryDark),
+                  title: Text(
+                    'Panel Organizer (Peserta & E-Ticket)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Pilih akun demo untuk menguji perspektif pengguna yang berbeda.',
+                  subtitle: Text(
+                    'Lihat daftar peserta trip & cek kode E-Ticket',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _buildRoleButton('Traveler', 'USER'),
-                      const SizedBox(width: 8),
-                      _buildRoleButton('Organizer', 'ORGANIZER'),
-                      const SizedBox(width: 8),
-                      _buildRoleButton('Admin', 'ADMIN'),
-                    ],
-                  ),
-                ],
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OrganizerPanelScreen(
+                          organizerId: user?.organizerId ?? '',
+                          organizerName: user?.name ?? 'Organizer',
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
+              const SizedBox(height: 16),
+            ],
 
-            const SizedBox(height: 20),
+            if (role == AppConstants.roleAdmin) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.analytics_rounded,
+                      color: AppColors.primary),
+                  title: Text(
+                    'Panel Admin (Monitoring Transaksi)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Pantau transaksi PENDING / PAID / EXPIRED realtime',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminPanelScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // Settings & Actions Menu
             Container(
@@ -242,15 +287,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: double.infinity,
               height: 48,
               child: OutlinedButton.icon(
-                onPressed: () {
-                  _appService.logout();
+                onPressed: () async {
+                  await _appService.logout();
+                  if (!context.mounted) return;
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                     (route) => false,
                   );
                 },
-                icon: Icon(Icons.logout, color: AppColors.accentRed, size: 18),
+                icon: const Icon(Icons.logout, color: AppColors.accentRed, size: 18),
                 label: Text(
                   'Keluar dari Akun',
                   style: GoogleFonts.plusJakartaSans(
@@ -259,8 +305,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: AppColors.accentRed),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  side: const BorderSide(color: AppColors.accentRed),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
               ),
             ),
@@ -278,7 +326,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Text(
           value,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
             color: AppColors.primary,
           ),
@@ -292,39 +340,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildRoleButton(String label, String role) {
-    final currentRole = _appService.currentUser?.role ?? 'USER';
-    final isActive = currentRole == role;
-
-    return Expanded(
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: isActive ? AppColors.primary : AppColors.background,
-          foregroundColor: isActive ? Colors.white : AppColors.textPrimary,
-          elevation: isActive ? 2 : 0,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-        onPressed: () async {
-          await _appService.loginDemo(role: role);
-          setState(() {});
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Beralih ke akun demo: $label ($role)'),
-                duration: const Duration(seconds: 1),
-              ),
-            );
-          }
-        },
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-        ),
-      ),
     );
   }
 
