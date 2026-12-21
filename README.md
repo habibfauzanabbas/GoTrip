@@ -18,11 +18,13 @@ Aplikasi mobile Flutter untuk reservasi open trip wisata Lampung dengan **Fireba
 
 ---
 
-## 3 Peran Pengguna
+## 3 Peran & Tampilan Utama Sesuai Role (`users/{uid}`)
 
-1. **Traveler (`USER`)**: registrasi otomatis mendapat role `USER`, tidak bisa mengubah role sendiri, hanya bisa membaca booking miliknya.
-2. **Organizer (`ORGANIZER`)**: menu **Panel Organizer (Peserta & E-Ticket)** muncul di halaman Profil untuk melihat daftar peserta trip miliknya (`organizerId`) dan memverifikasi kode E-Ticket (`GT-YYYY-NNNNN`).
-3. **Admin (`ADMIN`)**: menu **Panel Admin (Monitoring Transaksi)** muncul di halaman Profil untuk memantau transaksi `PENDING` / `PAID` / `EXPIRED` / `CANCELLED` secara realtime.
+Setelah login Firebase Auth, aplikasi otomatis membaca dokumen `users/{uid}` dan menampilkan tampilan utama serta navigasi bawah yang berbeda:
+
+1. **Traveler (`USER`)**: tampilan eksplorasi (`Home`, `Explore`, `My Trip`, `Profile` + `GoTrip AI`), registrasi otomatis mendapat role `USER` tanpa bisa mengubah role sendiri.
+2. **Organizer (`ORGANIZER`)**: dashboard khusus (`Dashboard`, `Peserta & Tiket`, `Profile`) berisi daftar trip miliknya (`organizerId`), sisa kuota, daftar peserta, dan verifikasi kode E-Ticket (`GT-YYYY-NNNNN`).
+3. **Admin (`ADMIN`)**: dashboard monitoring (`Dashboard`, `Transaksi`, `Profile`) berisi ringkasan jumlah user, trip, transaksi, total nominal `PAID`, serta daftar transaksi `PENDING` / `PAID` / `EXPIRED` secara realtime.
 
 ---
 
@@ -42,18 +44,23 @@ Seluruh key disimpan **hanya** di Environment Variables Vercel (atau environment
 
 ## Seed Data Awal & Akun Demo 3 Peran
 
-1. Simpan file JSON Service Account di luar repo (atau set env lokal `GOOGLE_APPLICATION_CREDENTIALS`).
+1. Simpan file JSON Service Account di **luar** folder repo Git (atau set env lokal `GOOGLE_APPLICATION_CREDENTIALS`).
 2. Jalankan:
    ```powershell
    npm install
-   $env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\ke\serviceAccountKey.json"
+   $env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\luar-repo\serviceAccountKey.json"
    $env:DEMO_USER_PASSWORD="PasswordDemoAman123!"
-   node scripts/seed_firestore.js --with-demo-users
+   node scripts/seed_firestore.js --with-demo-users --with-sample-bookings
    ```
-   Skrip ini memasukkan **14 open trip** ke `open_trips` serta membuat 3 akun demo tanpa menyimpan password di kode:
-   - `demo@gotrip.app` (`USER`)
-   - `lampungadventure@gotrip.app` (`ORGANIZER`, `organizerId: org_001`)
-   - `admin@gotrip.app` (`ADMIN`)
+   Skrip ini memasukkan:
+   - **14 destinasi** ke `destinations`
+   - **14 open trip** (jadwal **24 Januari – 8 Maret 2027**) ke `open_trips` (aman dijalankan ulang: menimpa ID yang sama tanpa duplikasi dan **tidak mereset slot** untuk trip yang sudah memiliki booking)
+   - **7 ulasan** ke `reviews`
+   - **3 akun demo** di Firebase Auth & `users/{uid}` (password diambil dari `DEMO_USER_PASSWORD`, bukan di kode):
+     - `demo@gotrip.app` (`USER`)
+     - `lampungadventure@gotrip.app` (`ORGANIZER`, `organizerId: org_001`)
+     - `admin@gotrip.app` (`ADMIN`)
+   - *(Opsional dengan `--with-sample-bookings`)* 3 contoh transaksi (`PAID`, `PENDING`, `EXPIRED`) jika koleksi `bookings` masih kosong.
 
 ---
 

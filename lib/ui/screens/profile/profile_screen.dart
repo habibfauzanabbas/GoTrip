@@ -157,35 +157,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: AppColors.secondary.withValues(alpha: 0.4),
                   ),
                 ),
-                child: ListTile(
-                  leading: const Icon(Icons.qr_code_scanner_rounded,
-                      color: AppColors.secondaryDark),
-                  title: Text(
-                    'Panel Organizer (Peserta & E-Ticket)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Lihat daftar peserta trip & cek kode E-Ticket',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => OrganizerPanelScreen(
-                          organizerId: user?.organizerId ?? '',
-                          organizerName: user?.name ?? 'Organizer',
-                        ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(Icons.qr_code_scanner_rounded,
+                        color: AppColors.secondaryDark),
+                    title: Text(
+                      'Panel Organizer (Peserta & E-Ticket)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
                       ),
-                    );
-                  },
+                    ),
+                    subtitle: Text(
+                      'Lihat daftar peserta trip & cek kode E-Ticket',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OrganizerPanelScreen(
+                            organizerId: user?.organizerId ?? '',
+                            organizerName: user?.name ?? 'Organizer',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -200,32 +204,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: AppColors.primary.withValues(alpha: 0.4),
                   ),
                 ),
-                child: ListTile(
-                  leading: const Icon(Icons.analytics_rounded,
-                      color: AppColors.primary),
-                  title: Text(
-                    'Panel Admin (Monitoring Transaksi)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Pantau transaksi PENDING / PAID / EXPIRED realtime',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AdminPanelScreen(),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(Icons.analytics_rounded,
+                        color: AppColors.primary),
+                    title: Text(
+                      'Panel Admin (Monitoring Transaksi)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
                       ),
-                    );
-                  },
+                    ),
+                    subtitle: Text(
+                      'Pantau transaksi PENDING / PAID / EXPIRED realtime',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AdminPanelScreen(),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -244,39 +252,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ],
               ),
-              child: Column(
-                children: [
-                  _buildMenuItem(
-                    Icons.person_outline,
-                    'Edit Profil & Data Diri',
-                    () {},
-                  ),
-                  const Divider(height: 1),
-                  _buildMenuItem(
-                    Icons.support_agent_rounded,
-                    'Bantuan & Pusat Pelayanan',
-                    () {},
-                  ),
-                  const Divider(height: 1),
-                  _buildMenuItem(
-                    Icons.privacy_tip_outlined,
-                    'Kebijakan Privasi & Ketentuan',
-                    () {},
-                  ),
-                  const Divider(height: 1),
-                  _buildMenuItem(
-                    Icons.info_outline,
-                    'Tentang GoTrip v1.0.0',
-                    () {
-                      showAboutDialog(
-                        context: context,
-                        applicationName: 'GoTrip',
-                        applicationVersion: '1.0.0',
-                        applicationLegalese: '© 2026 GoTrip Open Trip Platform',
-                      );
-                    },
-                  ),
-                ],
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    _buildMenuItem(
+                      Icons.person_outline,
+                      'Edit Profil & Data Diri',
+                      () {},
+                    ),
+                    const Divider(height: 1),
+                    _buildMenuItem(
+                      Icons.support_agent_rounded,
+                      'Bantuan & Pusat Pelayanan',
+                      () {},
+                    ),
+                    const Divider(height: 1),
+                    _buildMenuItem(
+                      Icons.privacy_tip_outlined,
+                      'Kebijakan Privasi & Ketentuan',
+                      () {},
+                    ),
+                    const Divider(height: 1),
+                    _buildMenuItem(
+                      Icons.info_outline,
+                      'Tentang GoTrip v1.0.0',
+                      () {
+                        showAboutDialog(
+                          context: context,
+                          applicationName: 'GoTrip',
+                          applicationVersion: '1.0.0',
+                          applicationLegalese: '© 2026 GoTrip Open Trip Platform',
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
 

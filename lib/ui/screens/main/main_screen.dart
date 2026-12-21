@@ -1,14 +1,23 @@
 // GoTrip - lib/ui/screens/main/main_screen.dart
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
-import '../home/home_screen.dart';
-import '../explore/explore_screen.dart';
-import '../my_trip/my_trip_screen.dart';
-import '../profile/profile_screen.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../data/models/user_model.dart';
+import '../../../services/app_service.dart';
+import '../admin/admin_dashboard_screen.dart';
 import '../assistant/assistant_screen.dart';
+import '../explore/explore_screen.dart';
+import '../home/home_screen.dart';
+import '../my_trip/my_trip_screen.dart';
+import '../organizer/organizer_dashboard_screen.dart';
+import '../profile/admin_panel_screen.dart';
+import '../profile/organizer_panel_screen.dart';
+import '../profile/profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  final UserModel? userOverride;
+
+  const MainScreen({super.key, this.userOverride});
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -17,19 +26,111 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
-  final _screens = const [
-    HomeScreen(),
-    ExploreScreen(),
-    MyTripScreen(),
-    ProfileScreen(),
-  ];
+  UserModel? get _activeUser => widget.userOverride ?? AppService().currentUser;
 
   @override
   Widget build(BuildContext context) {
+    final user = _activeUser;
+    final role = (user?.role ?? AppConstants.roleUser).toUpperCase();
+
+    final List<Widget> screens;
+    final List<BottomNavigationBarItem> navItems;
+    final bool showAiFab;
+
+    if (role == AppConstants.roleOrganizer) {
+      final organizerId = user?.organizerId ?? '';
+      final organizerName = user?.name ?? 'Organizer';
+      screens = [
+        OrganizerDashboardScreen(
+          organizerId: organizerId,
+          organizerName: organizerName,
+        ),
+        OrganizerPanelScreen(
+          organizerId: organizerId,
+          organizerName: organizerName,
+        ),
+        const ProfileScreen(),
+      ];
+      navItems = const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.dashboard_outlined),
+          activeIcon: Icon(Icons.dashboard_rounded),
+          label: 'Dashboard',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.qr_code_scanner_outlined),
+          activeIcon: Icon(Icons.qr_code_scanner_rounded),
+          label: 'Peserta & Tiket',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          activeIcon: Icon(Icons.person_rounded),
+          label: 'Profile',
+        ),
+      ];
+      showAiFab = false;
+    } else if (role == AppConstants.roleAdmin) {
+      screens = const [
+        AdminDashboardScreen(),
+        AdminPanelScreen(),
+        ProfileScreen(),
+      ];
+      navItems = const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.admin_panel_settings_outlined),
+          activeIcon: Icon(Icons.admin_panel_settings_rounded),
+          label: 'Dashboard',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.receipt_long_outlined),
+          activeIcon: Icon(Icons.receipt_long_rounded),
+          label: 'Transaksi',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          activeIcon: Icon(Icons.person_rounded),
+          label: 'Profile',
+        ),
+      ];
+      showAiFab = false;
+    } else {
+      screens = const [
+        HomeScreen(),
+        ExploreScreen(),
+        MyTripScreen(),
+        ProfileScreen(),
+      ];
+      navItems = const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.home_outlined),
+          activeIcon: Icon(Icons.home_rounded),
+          label: 'Home',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.explore_outlined),
+          activeIcon: Icon(Icons.explore_rounded),
+          label: 'Explore',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.luggage_outlined),
+          activeIcon: Icon(Icons.luggage_rounded),
+          label: 'My Trip',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          activeIcon: Icon(Icons.person_rounded),
+          label: 'Profile',
+        ),
+      ];
+      showAiFab = _currentIndex == 0;
+    }
+
+    final safeIndex = _currentIndex >= screens.length ? 0 : _currentIndex;
+
     return Scaffold(
       body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
+        index: safeIndex,
+        children: screens,
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -43,33 +144,12 @@ class _MainScreenState extends State<MainScreen> {
           ],
         ),
         child: BottomNavigationBar(
-          currentIndex: _currentIndex,
+          currentIndex: safeIndex,
           onTap: (i) => setState(() => _currentIndex = i),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.explore_outlined),
-              activeIcon: Icon(Icons.explore_rounded),
-              label: 'Explore',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.luggage_outlined),
-              activeIcon: Icon(Icons.luggage_rounded),
-              label: 'My Trip',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
+          items: navItems,
         ),
       ),
-      floatingActionButton: _currentIndex == 0
+      floatingActionButton: showAiFab
           ? FloatingActionButton.extended(
               onPressed: () {
                 Navigator.push(

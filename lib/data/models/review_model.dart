@@ -1,4 +1,5 @@
 // GoTrip - lib/data/models/review_model.dart
+import '../../core/utils/date_parser.dart';
 
 class ReviewModel {
   final String id;
@@ -36,9 +37,7 @@ class ReviewModel {
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       comment: json['comment'] as String? ?? '',
       photos: List<String>.from(json['photos'] ?? []),
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
+      createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 

@@ -35,7 +35,9 @@ class AppService {
   final Set<String> _favoriteIds = {};
 
   bool _initialized = false;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _destinationsSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tripsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reviewsSub;
 
   bool get _isFirebaseReady => Firebase.apps.isNotEmpty;
   FirebaseAuth get _auth => FirebaseAuth.instance;
@@ -53,10 +55,54 @@ class AppService {
 
     if (_isFirebaseReady) {
       await _syncCurrentUserFromFirebase();
+      _listenDestinationsCache();
       _listenOpenTripsCache();
+      _listenReviewsCache();
     }
 
     _initialized = true;
+  }
+
+  void _listenDestinationsCache() {
+    _destinationsSub?.cancel();
+    _destinationsSub = _db
+        .collection(AppConstants.destinationsCollection)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        if (snapshot.docs.isEmpty) return;
+        _destinations = snapshot.docs.map((doc) {
+          final data = Map<String, dynamic>.from(doc.data());
+          data['id'] = data['id'] ?? doc.id;
+          return DestinationModel.fromJson(data);
+        }).toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+      },
+      onError: (e) {
+        debugPrint('Firestore destinations listener error: $e');
+      },
+    );
+  }
+
+  void _listenReviewsCache() {
+    _reviewsSub?.cancel();
+    _reviewsSub = _db
+        .collection(AppConstants.reviewsCollection)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        if (snapshot.docs.isEmpty) return;
+        _reviews = snapshot.docs.map((doc) {
+          final data = Map<String, dynamic>.from(doc.data());
+          data['id'] = data['id'] ?? doc.id;
+          return ReviewModel.fromJson(data);
+        }).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      },
+      onError: (e) {
+        debugPrint('Firestore reviews listener error: $e');
+      },
+    );
   }
 
   void _listenOpenTripsCache() {
@@ -476,6 +522,27 @@ class AppService {
     });
   }
 
+  /// Khusus role ORGANIZER: memantau trip miliknya secara realtime
+  Stream<List<OpenTripModel>> watchOrganizerTrips(String organizerId) {
+    if (!_isFirebaseReady || organizerId.isEmpty) {
+      return Stream.value(
+        _openTrips.where((t) => t.organizerId == organizerId).toList(),
+      );
+    }
+    return _db
+        .collection(AppConstants.openTripsCollection)
+        .where('organizerId', isEqualTo: organizerId)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = data['id'] ?? doc.id;
+        return OpenTripModel.fromJson(data);
+      }).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+    });
+  }
+
   /// Khusus role ORGANIZER: memantau booking untuk trip miliknya
   Stream<List<BookingModel>> watchOrganizerBookings(String organizerId) {
     if (!_isFirebaseReady || organizerId.isEmpty) {
@@ -502,6 +569,27 @@ class AppService {
         .map((snap) {
       return snap.docs.map(_bookingFromDoc).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    });
+  }
+
+  /// Khusus role ADMIN: memantau seluruh pengguna terdaftar secara realtime
+  Stream<List<UserModel>> watchAllUsers() {
+    if (!_isFirebaseReady) {
+      return Stream.value([
+        SeedData.demoUser,
+        SeedData.demoOrganizer,
+        SeedData.demoAdmin,
+      ]);
+    }
+    return _db
+        .collection(AppConstants.usersCollection)
+        .snapshots()
+        .map((snap) {
+      return snap.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = data['id'] ?? doc.id;
+        return UserModel.fromJson(data);
+      }).toList();
     });
   }
 
@@ -613,11 +701,11 @@ class AppService {
     required String comment,
     List<String> photos = const [],
   }) async {
-    await Future.delayed(const Duration(milliseconds: 500));
     if (_currentUser == null) throw Exception('Silakan login terlebih dahulu');
 
+    final reviewId = 'rev_${_uuid.v4().substring(0, 8)}';
     final review = ReviewModel(
-      id: 'rev_${_uuid.v4().substring(0, 8)}',
+      id: reviewId,
       userId: _currentUser!.id,
       userName: _currentUser!.name,
       tripId: tripId,
@@ -627,6 +715,21 @@ class AppService {
       photos: photos,
       createdAt: DateTime.now(),
     );
+
+    if (_isFirebaseReady) {
+      await _db.collection(AppConstants.reviewsCollection).doc(reviewId).set({
+        'id': reviewId,
+        'userId': review.userId,
+        'userName': review.userName,
+        'userPhotoUrl': review.userPhotoUrl,
+        'tripId': review.tripId,
+        'tripName': review.tripName,
+        'rating': review.rating,
+        'comment': review.comment,
+        'photos': review.photos,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
 
     _reviews.add(review);
     return review;

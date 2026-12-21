@@ -23,10 +23,12 @@ service cloud.firestore {
     }
 
     // Profil pengguna: pemilik atau Admin bisa baca.
+    // Admin dapat membaca daftar seluruh user untuk ringkasan dashboard.
     // Pemilik bisa membuat profil awal (role wajib USER) dan mengedit nama/telepon,
     // tanpa bisa menaikkan role atau organizerId sendiri.
     match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
       allow create: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.role == 'USER'
@@ -38,10 +40,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Destinasi: read-only untuk client.
+    match /destinations/{destId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Open trips: read-only untuk client. Harga & kuota hanya diubah server (Admin SDK).
     match /open_trips/{tripId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // Ulasan trip: dapat dibaca publik, user login dapat menulis ulasan atas nama uid sendiri.
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
     }
 
     // Bookings: pemilik hanya bisa baca booking miliknya,

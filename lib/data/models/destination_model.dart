@@ -1,4 +1,5 @@
 // GoTrip - lib/data/models/destination_model.dart
+import '../../core/utils/date_parser.dart';
 
 class DestinationModel {
   final String id;
@@ -45,12 +46,10 @@ class DestinationModel {
       images: List<String>.from(json['images'] ?? []),
       facilities: List<String>.from(json['facilities'] ?? []),
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      reviewCount: json['reviewCount'] as int? ?? 0,
+      reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
       hasVR: json['hasVR'] as bool? ?? false,
       vrUrl: json['vrUrl'] as String?,
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now(),
+      createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 
