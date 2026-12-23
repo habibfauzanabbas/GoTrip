@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/datasources/surroundings_data.dart';
 import '../../../data/models/destination_model.dart';
+import '../../widgets/common/app_image.dart';
 
 /// Layar eksplorasi lokasi wisata melalui Google Maps & Google Street View.
 /// Menampilkan jarak dari Bandar Lampung, estimasi perjalanan, serta
@@ -167,16 +167,16 @@ class VRPanoramaScreen extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CachedNetworkImage(
+                AppImage(
                   imageUrl: destination.imageUrl,
                   fit: BoxFit.cover,
-                  placeholder: (_, __) => Container(
+                  placeholder: Container(
                     color: AppColors.border,
                     child: const Center(
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   ),
-                  errorWidget: (_, __, ___) => Container(
+                  errorWidget: Container(
                     color: AppColors.primary.withValues(alpha: 0.1),
                     padding: const EdgeInsets.all(16),
                     child: const Column(

@@ -1,5 +1,4 @@
 // GoTrip - lib/ui/screens/organizer/organizer_dashboard_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_colors.dart';
@@ -9,6 +8,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../data/models/open_trip_model.dart';
 import '../../../services/app_service.dart';
+import '../../widgets/common/app_image.dart';
 
 class OrganizerDashboardScreen extends StatefulWidget {
   final String organizerId;
@@ -501,23 +501,12 @@ class _OrganizerDashboardScreenState extends State<OrganizerDashboardScreen> {
         ),
         child: Row(
           children: [
-            ClipRRect(
+            AppImage(
+              imageUrl: trip.imageUrl,
+              width: 68,
+              height: 68,
+              fit: BoxFit.cover,
               borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 68,
-                height: 68,
-                child: CachedNetworkImage(
-                  imageUrl: trip.imageUrl,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Container(
-                    color: AppColors.background,
-                    child: const Icon(
-                      Icons.landscape_rounded,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -54,3 +54,4 @@ node_modules/
 *firebase-adminsdk*.json
 scripts/*.json
 api/node_modules/
+.vercel

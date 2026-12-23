@@ -43,7 +43,8 @@ dependencies:
   share_plus: ^10.1.4
   path_provider: ^2.1.5
 
-  # Panorama / VR 360
+  # Panorama / VR 360 (sudah tidak dipakai di UI; boleh dihapus
+  # kalau tidak ada file yang masih meng-import-nya)
   panorama_viewer: ^2.0.7
   flutter_markdown_plus: '>=1.0.12 <1.1.0'
 
@@ -55,38 +56,14 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # PENTING: "assets:" harus menjorok di dalam "flutter:"
   assets:
-    - assets/images/
-    - assets/icons/
-    - assets/panoramas/
-    - assets/panoramas/dest_001/
-    - assets/panoramas/dest_002/
-    - assets/panoramas/dest_003/
-    - assets/panoramas/dest_004/
-    - assets/panoramas/dest_005/
-    - assets/panoramas/dest_006/
-    - assets/panoramas/dest_007/
-    - assets/panoramas/dest_008/
-    - assets/panoramas/dest_009/
-    - assets/panoramas/dest_010/
-    - assets/panoramas/dest_011/
-    - assets/panoramas/dest_012/
-    - assets/panoramas/dest_013/
-    - assets/panoramas/dest_014/
-    - assets/destinations/
-    - assets/destinations/dest_001/
-    - assets/destinations/dest_002/
-    - assets/destinations/dest_003/
-    - assets/destinations/dest_004/
-    - assets/destinations/dest_005/
-    - assets/destinations/dest_006/
-    - assets/destinations/dest_007/
-    - assets/destinations/dest_008/
-    - assets/destinations/dest_009/
-    - assets/destinations/dest_010/
-    - assets/destinations/dest_011/
-    - assets/destinations/dest_012/
-    - assets/destinations/dest_013/
-    - assets/destinations/dest_014/
-    - assets/mock/
-    - assets/lottie/
+    - assets/images/pesawaran.jpeg
+    - assets/images/pesagi.jpg
+    - assets/images/rajabasa.jpeg
+    - assets/images/seribu.jpg
+    - assets/images/nirwana.jpg
+    - assets/images/tanggamus.jpg
+    - assets/images/ratai.jpg
+    - assets/images/pahawang.jpg
+    - assets/images/tegal_mas.jpeg

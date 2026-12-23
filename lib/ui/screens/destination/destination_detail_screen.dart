@@ -1,12 +1,12 @@
 // GoTrip - lib/ui/screens/destination/destination_detail_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/destination_model.dart';
 import '../../../services/app_service.dart';
 import '../../widgets/cards/open_trip_card.dart';
+import '../../widgets/common/app_image.dart';
 import '../trip_detail/trip_detail_screen.dart';
 import '../vr_panorama/vr_panorama_screen.dart';
 
@@ -44,11 +44,11 @@ class DestinationDetailScreen extends StatelessWidget {
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  CachedNetworkImage(
+                  AppImage(
                     imageUrl: destination.imageUrl,
                     fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: Colors.grey.shade300),
-                    errorWidget: (_, __, ___) => Container(
+                    placeholder: Container(color: Colors.grey.shade300),
+                    errorWidget: Container(
                       color: const Color(0xFF1E293B),
                       alignment: Alignment.center,
                       child: Column(

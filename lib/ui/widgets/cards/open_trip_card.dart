@@ -1,10 +1,10 @@
 // GoTrip - lib/ui/widgets/cards/open_trip_card.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/models/open_trip_model.dart';
+import '../common/app_image.dart';
 
 class OpenTripCard extends StatelessWidget {
   final OpenTripModel trip;
@@ -44,17 +44,12 @@ class OpenTripCard extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
               child: Stack(
                 children: [
-                  CachedNetworkImage(
+                  AppImage(
                     imageUrl: trip.imageUrl,
                     height: isCompact ? 140 : 160,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(
-                      height: isCompact ? 140 : 160,
-                      color: AppColors.background,
-                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                    ),
-                    errorWidget: (_, __, ___) => Container(
+                    errorWidget: Container(
                       height: isCompact ? 140 : 160,
                       color: const Color(0xFFF1F5F9),
                       alignment: Alignment.center,

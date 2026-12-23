@@ -1,5 +1,6 @@
 // GoTrip - lib/data/models/open_trip_model.dart
 import '../../core/utils/date_parser.dart';
+import '../../core/utils/destination_image_resolver.dart';
 
 class ItineraryItem {
   final String time;
@@ -67,10 +68,20 @@ class OpenTripModel {
   });
 
   factory OpenTripModel.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? '';
+    final destinationId = json['destinationId'] as String? ?? '';
+    final destinationName = json['destinationName'] as String? ?? '';
+    final resolvedImageUrl = DestinationImageResolver.resolveImageUrl(
+      id: id,
+      destinationId: destinationId,
+      name: destinationName,
+      fallbackUrl: json['imageUrl'] as String?,
+    );
+
     return OpenTripModel(
-      id: json['id'] as String? ?? '',
-      destinationId: json['destinationId'] as String? ?? '',
-      destinationName: json['destinationName'] as String? ?? '',
+      id: id,
+      destinationId: destinationId,
+      destinationName: destinationName,
       organizerId: json['organizerId'] as String? ?? '',
       organizerName: json['organizerName'] as String? ?? '',
       date: parseFirestoreDate(json['date']) ?? DateTime.now(),
@@ -83,7 +94,7 @@ class OpenTripModel {
       meetingPoint: json['meetingPoint'] as String? ?? '',
       facilities: List<String>.from(json['facilities'] ?? []),
       itinerary: _parseItinerary(json['itinerary']),
-      imageUrl: json['imageUrl'] as String? ?? '',
+      imageUrl: resolvedImageUrl,
       status: json['status'] as String? ?? 'active',
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,

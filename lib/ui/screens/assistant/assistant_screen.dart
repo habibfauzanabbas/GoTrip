@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -11,6 +10,7 @@ import '../../../data/models/open_trip_model.dart';
 import '../../../data/models/destination_model.dart';
 import '../../../services/app_service.dart';
 import '../../../services/ai_service.dart';
+import '../../widgets/common/app_image.dart';
 import '../trip_detail/trip_detail_screen.dart';
 import '../destination/destination_detail_screen.dart';
 import '../vr_panorama/vr_panorama_screen.dart';
@@ -667,12 +667,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
           // Image header
           Stack(
             children: [
-              CachedNetworkImage(
+              AppImage(
                 imageUrl: trip.imageUrl,
                 height: 110,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                errorWidget: (_, __, ___) => Container(
+                errorWidget: Container(
                   height: 110,
                   color: AppColors.primary.withValues(alpha: 0.1),
                   child: const Center(child: Icon(Icons.terrain_rounded, size: 36)),
@@ -825,21 +825,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CachedNetworkImage(
+                AppImage(
                   imageUrl: trip.imageUrl,
                   height: 85,
                   width: double.infinity,
                   fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Container(
-                    height: 85,
-                    color: const Color(0xFFF1F5F9),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.landscape_rounded,
-                      size: 28,
-                      color: AppColors.textTertiary,
-                    ),
-                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(8),
@@ -1008,25 +998,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
           ),
           child: Row(
             children: [
-              ClipRRect(
+              AppImage(
+                imageUrl: dest.imageUrl,
+                width: 50,
+                height: 50,
+                fit: BoxFit.cover,
                 borderRadius: BorderRadius.circular(8),
-                child: CachedNetworkImage(
-                  imageUrl: dest.imageUrl,
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Container(
-                    width: 50,
-                    height: 50,
-                    color: const Color(0xFFF1F5F9),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.landscape_rounded,
-                      size: 22,
-                      color: AppColors.textTertiary,
-                    ),
-                  ),
-                ),
               ),
               const SizedBox(width: 10),
               Expanded(

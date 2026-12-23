@@ -1,13 +1,13 @@
 // GoTrip - lib/ui/screens/my_trip/my_trip_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
+import '../../widgets/common/app_image.dart';
 import '../booking/booking_status_screen.dart';
 import '../chat/support_chat_screen.dart';
 import '../eticket/eticket_screen.dart';
@@ -192,26 +192,12 @@ class _MyTripScreenState extends State<MyTripScreen>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
+                AppImage(
+                  imageUrl: booking.imageUrl,
+                  width: 76,
+                  height: 76,
+                  fit: BoxFit.cover,
                   borderRadius: BorderRadius.circular(12),
-                  child: CachedNetworkImage(
-                    imageUrl: booking.imageUrl,
-                    width: 76,
-                    height: 76,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: AppColors.background),
-                    errorWidget: (_, __, ___) => Container(
-                      width: 76,
-                      height: 76,
-                      color: const Color(0xFFF1F5F9),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.landscape_rounded,
-                        size: 28,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

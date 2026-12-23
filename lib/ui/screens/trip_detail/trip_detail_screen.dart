@@ -8,6 +8,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/open_trip_model.dart';
 import '../../../data/models/destination_model.dart';
 import '../../../services/app_service.dart';
+import '../../widgets/common/app_image.dart';
 import '../booking/booking_screen.dart';
 import '../vr_panorama/vr_panorama_screen.dart';
 
@@ -105,11 +106,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   background: Stack(
                     fit: StackFit.expand,
                     children: [
-                      CachedNetworkImage(
+                      AppImage(
                         imageUrl: trip.imageUrl,
                         fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(color: Colors.grey.shade300),
-                        errorWidget: (_, __, ___) => Container(
+                        placeholder: Container(color: Colors.grey.shade300),
+                        errorWidget: Container(
                           color: const Color(0xFF1E293B),
                           alignment: Alignment.center,
                           child: Column(

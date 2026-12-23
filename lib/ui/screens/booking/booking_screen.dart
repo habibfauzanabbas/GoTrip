@@ -6,6 +6,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/open_trip_model.dart';
 import '../../../services/app_service.dart';
+import '../../widgets/common/app_image.dart';
 import '../checkout/checkout_screen.dart';
 
 class BookingScreen extends StatefulWidget {
@@ -142,25 +143,12 @@ class _BookingScreenState extends State<BookingScreen> {
       ),
       child: Row(
         children: [
-          ClipRRect(
+          AppImage(
+            imageUrl: trip.imageUrl,
+            width: 70,
+            height: 70,
+            fit: BoxFit.cover,
             borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              trip.imageUrl,
-              width: 70,
-              height: 70,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 70,
-                height: 70,
-                color: const Color(0xFFF1F5F9),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.landscape_rounded,
-                  size: 28,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
           ),
           const SizedBox(width: 14),
           Expanded(

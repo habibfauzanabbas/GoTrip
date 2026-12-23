@@ -1,6 +1,7 @@
 // GoTrip - lib/data/models/booking_model.dart
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/date_parser.dart';
+import '../../core/utils/destination_image_resolver.dart';
 
 class ParticipantData {
   final String name;
@@ -114,13 +115,24 @@ class BookingModel {
   }
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
+    final tripId = json['tripId'] as String? ?? '';
+    final destinationId = json['destinationId'] as String? ?? '';
+    final tripName = json['tripName'] as String? ?? '';
+    final destinationName = json['destinationName'] as String? ?? '';
+    final resolvedImageUrl = DestinationImageResolver.resolveImageUrl(
+      id: tripId,
+      destinationId: destinationId,
+      name: destinationName.isNotEmpty ? destinationName : tripName,
+      fallbackUrl: json['imageUrl'] as String?,
+    );
+
     return BookingModel(
       id: json['id'] as String? ?? '',
       userId: json['userId'] as String? ?? '',
-      tripId: json['tripId'] as String? ?? '',
-      destinationId: json['destinationId'] as String? ?? '',
-      tripName: json['tripName'] as String? ?? '',
-      destinationName: json['destinationName'] as String? ?? '',
+      tripId: tripId,
+      destinationId: destinationId,
+      tripName: tripName,
+      destinationName: destinationName,
       organizerId: json['organizerId'] as String? ?? '',
       organizerName: json['organizerName'] as String? ?? '',
       tripDate: parseFirestoreDate(json['tripDate']) ?? DateTime.now(),
@@ -143,7 +155,7 @@ class BookingModel {
       snapToken: json['snapToken'] as String?,
       slotReleased: json['slotReleased'] as bool? ?? false,
       qrCode: json['qrCode'] as String? ?? (json['id'] as String? ?? ''),
-      imageUrl: json['imageUrl'] as String? ?? '',
+      imageUrl: resolvedImageUrl,
       expiresAt: parseFirestoreDate(json['expiresAt']),
       paidAt: parseFirestoreDate(json['paidAt']),
       createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),

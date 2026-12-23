@@ -1,12 +1,12 @@
 // GoTrip - lib/ui/screens/explore/explore_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/open_trip_model.dart';
 import '../../../data/models/destination_model.dart';
 import '../../../services/app_service.dart';
 import '../../widgets/cards/open_trip_card.dart';
+import '../../widgets/common/app_image.dart';
 import '../trip_detail/trip_detail_screen.dart';
 import '../destination/destination_detail_screen.dart';
 
@@ -275,21 +275,11 @@ class _ExploreScreenState extends State<ExploreScreen>
                 children: [
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                    child: CachedNetworkImage(
+                    child: AppImage(
                       imageUrl: dest.imageUrl,
                       width: double.infinity,
                       height: double.infinity,
                       fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(color: AppColors.background),
-                      errorWidget: (_, __, ___) => Container(
-                        color: const Color(0xFFF1F5F9),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.landscape_rounded,
-                          size: 32,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
                     ),
                   ),
                   if (dest.hasVR)

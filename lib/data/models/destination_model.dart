@@ -1,5 +1,6 @@
 // GoTrip - lib/data/models/destination_model.dart
 import '../../core/utils/date_parser.dart';
+import '../../core/utils/destination_image_resolver.dart';
 
 class DestinationModel {
   final String id;
@@ -35,20 +36,37 @@ class DestinationModel {
   });
 
   factory DestinationModel.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? '';
+    final name = json['name'] as String? ?? '';
+    final rawImages = List<String>.from(json['images'] ?? []);
+    final resolvedImages = DestinationImageResolver.resolveImages(
+      rawImages,
+      id: id,
+      name: name,
+    );
+    final rawVrUrl = json['vrUrl'] as String?;
+    final resolvedVrUrl = rawVrUrl == null
+        ? null
+        : DestinationImageResolver.resolveImageUrl(
+            id: id,
+            name: name,
+            fallbackUrl: rawVrUrl,
+          );
+
     return DestinationModel(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
+      id: id,
+      name: name,
       description: json['description'] as String? ?? '',
       location: json['location'] as String? ?? '',
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       category: json['category'] as String? ?? '',
-      images: List<String>.from(json['images'] ?? []),
+      images: resolvedImages,
       facilities: List<String>.from(json['facilities'] ?? []),
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
       hasVR: json['hasVR'] as bool? ?? false,
-      vrUrl: json['vrUrl'] as String?,
+      vrUrl: resolvedVrUrl,
       createdAt: parseFirestoreDate(json['createdAt']) ?? DateTime.now(),
     );
   }
@@ -106,8 +124,12 @@ class DestinationModel {
     );
   }
 
-  String get imageUrl => images.isNotEmpty ? images.first : '';
-  String get panoramaUrl => vrUrl ?? (images.isNotEmpty ? images.first : '');
+  String get imageUrl => DestinationImageResolver.resolveImageUrl(
+        id: id,
+        name: name,
+        fallbackUrl: images.isNotEmpty ? images.first : '',
+      );
+  String get panoramaUrl => vrUrl ?? imageUrl;
   String get bestTimeToVisit => 'Sepanjang Tahun';
   int get ticketPrice => 0;
   List<String> get highlights => facilities;

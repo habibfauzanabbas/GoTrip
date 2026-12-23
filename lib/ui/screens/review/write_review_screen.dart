@@ -5,6 +5,7 @@ import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/booking_model.dart';
 import '../../../services/app_service.dart';
+import '../../widgets/common/app_image.dart';
 
 class WriteReviewScreen extends StatefulWidget {
   final BookingModel booking;
@@ -62,25 +63,12 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
               ),
               child: Row(
                 children: [
-                  ClipRRect(
+                  AppImage(
+                    imageUrl: booking.imageUrl,
+                    width: 60,
+                    height: 60,
+                    fit: BoxFit.cover,
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.network(
-                      booking.imageUrl,
-                      width: 60,
-                      height: 60,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 60,
-                        height: 60,
-                        color: const Color(0xFFF1F5F9),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.landscape_rounded,
-                          size: 24,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
